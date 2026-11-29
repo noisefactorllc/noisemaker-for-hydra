@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync, mkdirSync, mkdtempSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -60,6 +60,20 @@ async function main () {
   const fixture = JSON.parse(fixtureBytes)
   const fixtureSha = createHash('sha256').update(fixtureBytes).digest('hex')
   const selected = selectCases(fixture.cases, process.argv.slice(2))
+  // A run that dies mid-gate leaves its hydra-parity-* output directory
+  // behind, and each carries a Chrome profile of roughly 15 MB. A temp
+  // volume that collects them eventually fills up and every Chrome launch
+  // fails with ENOSPC before any case runs. Remove directories left by runs
+  // older than a day before making this run's own.
+  for (const entry of readdirSync(tmpdir())) {
+    if (!entry.startsWith('hydra-parity-')) continue
+    try {
+      const dir = join(tmpdir(), entry)
+      if (Date.now() - statSync(dir).mtimeMs > 24 * 60 * 60 * 1000) {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 })
+      }
+    } catch { /* best effort */ }
+  }
   const outdir = mkdtempSync(join(tmpdir(), 'hydra-parity-'))
   if (existsSync(outdir) && readdirSync(outdir).length) {
     throw new Error(`parity output directory must be empty: ${outdir}`)

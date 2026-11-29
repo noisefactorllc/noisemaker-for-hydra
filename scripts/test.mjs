@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -99,6 +99,20 @@ const EDITOR_LAUNCH_ATTEMPTS = (() => {
 // the system temp dir keeps the suite self-contained and bounded, while
 // staying warm across the cases of one run so pages do not pay cold-cache
 // and first-run service costs under the virtual time budget.
+// A run that dies by SIGKILL skips the exit hook, so its profile directory
+// stays behind. A temp volume that collects abandoned profiles eventually
+// fills up and every Chrome launch fails with ENOSPC before any case runs.
+// Remove directories left by runs older than a day before making this run's
+// own.
+for (const entry of readdirSync(tmpdir())) {
+  if (!entry.startsWith('editor-test-profile-')) continue
+  try {
+    const dir = join(tmpdir(), entry)
+    if (Date.now() - statSync(dir).mtimeMs > 24 * 60 * 60 * 1000) {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 })
+    }
+  } catch { /* best effort */ }
+}
 const EDITOR_PROFILE_DIR = mkdtempSync(join(tmpdir(), 'editor-test-profile-'))
 const EDITOR_DISK_CACHE_BYTES = 128 * 1024 * 1024
 
