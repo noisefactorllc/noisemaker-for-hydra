@@ -6,24 +6,24 @@
  * Usage: node scripts/generate-parity-cases.mjs /path/to/noisemaker-checkout
  *
  * The upstream checkout must be at commit
- * 688794aca5998d9573afa5601c2b9b023c896007 (published authority 1.5.25,
- * release tag v1.5.25). Writes test/fixtures/parity-cases.json.
+ * 96f336c69a6a2f1e2b0cf47528068919318c9033 (published authority 1.5.30,
+ * release tag v1.5.30). Writes test/fixtures/parity-cases.json.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { resolve, join } from 'node:path'
 import { createHash } from 'node:crypto'
 
-const UPSTREAM_COMMIT = '688794aca5998d9573afa5601c2b9b023c896007'
+const UPSTREAM_COMMIT = '96f336c69a6a2f1e2b0cf47528068919318c9033'
 const AUTHORITIES = {
   upstreamCommit: UPSTREAM_COMMIT,
-  engineBundle: 'https://shaders.noisedeck.app/1.5.25/noisemaker-shaders-core.esm.min.js',
+  engineBundle: 'https://shaders.noisedeck.app/1.5.30/noisemaker-shaders-core.esm.min.js',
   // Pinned published identities (sha256 recorded when the matrix was re-minted
-  // at upstream 688794ac; the gate verifies these before executing any case).
+  // at upstream 96f336c6; the gate verifies these before executing any case).
   // The effect-catalog manifest bytes are unchanged since 1.0.182 (same
   // manifest sha256), so the minted case set is unchanged.
-  engineBundleSha256: '0ecbf46370bc0588e7a679550cc1a7e807b59c8bc8d0f6becb6e67194476deba',
-  manifest: 'https://shaders.noisedeck.app/1.5.25/effects/manifest.json',
+  engineBundleSha256: '7bb6fa112fbb6ab1dc637006c458c388111acb51e0e5cb15b6ae914fa2b19e6e',
+  manifest: 'https://shaders.noisedeck.app/1.5.30/effects/manifest.json',
   manifestSha256: '05c4d7b7744837ae90a3bb4c89e5403ff09448a74d9d7e824abb3d719ad3314e',
   rollingCore: 'https://shaders.noisedeck.app/1/noisemaker-shaders-core.esm.min.js',
   companion: '/_engine/hydra-synth.js',
