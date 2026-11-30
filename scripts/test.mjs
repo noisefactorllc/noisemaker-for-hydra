@@ -310,10 +310,33 @@ const cases = [
     const extraPages = testCase.extraPages || []
     if (testCase.extraPage) extraPages.push(testCase.extraPage)
     for (const extra of extraPages) {
-      const extraResult = await runEditor(extra.path, extra.windowSize)
-      const extraDom = extraResult.stdout || ''
-      const extraOk = extra.expected.every(part => extraDom.includes(part)) && extraResult.status === 0
-      if (!extraOk) failures.push(`extraPage ${extra.path} did not pass`)
+      // A slow page can finish its async engine load after the DOM dump, so
+      // its ready marker never makes it into the dump. That timing miss is
+      // transient on a shared runner (run 46324317422 failed particle-inputs
+      // this way while run 46320687934 passed the same code), so give the
+      // page the same bounded relaunch budget as a hung launch. A page that
+      // reports its own error through its <name>-error marker fails on every
+      // relaunch; only the timing miss is absorbed, and a genuine defect
+      // still fails within the budget.
+      const errorMarker = `${extra.path.replace(/.*\//, '').replace(/\.html$/, '')}-error:`
+      let extraResult = null
+      let extraDom = ''
+      let extraOk = false
+      for (let attempt = 1; attempt <= EDITOR_LAUNCH_ATTEMPTS && !extraOk; attempt++) {
+        if (attempt > 1) {
+          console.error(`[editor-test] retrying ${extra.path} (attempt ${attempt} of ${EDITOR_LAUNCH_ATTEMPTS})`)
+          await new Promise(resolve => setTimeout(resolve, 5000 * Math.min(attempt, 4)))
+        }
+        extraResult = await runEditor(extra.path, extra.windowSize)
+        extraDom = extraResult.stdout || ''
+        extraOk = extra.expected.every(part => extraDom.includes(part)) && extraResult.status === 0
+        if (extraDom.includes(errorMarker)) break
+      }
+      if (!extraOk) {
+        const extraTail = extraDom.slice(-600) || '(no stdout)'
+        const extraErr = extraResult && extraResult.stderr ? ` ${extraResult.stderr.slice(-400)}` : ''
+        failures.push(`extraPage ${extra.path} did not pass: ${extraTail}${extraErr}`)
+      }
     }
 
     if (!sourceLoaded || failures.length > 0 || !expectedDomPresent || result.status !== 0) {
