@@ -102,13 +102,14 @@ const EDITOR_LAUNCH_ATTEMPTS = (() => {
 // A run that dies by SIGKILL skips the exit hook, so its profile directory
 // stays behind. A temp volume that collects abandoned profiles eventually
 // fills up and every Chrome launch fails with ENOSPC before any case runs.
-// Remove directories left by runs older than a day before making this run's
-// own.
+// Remove directories left by older runs before making this run's own. A
+// suite run finishes well inside an hour, so anything older than that is a
+// dead run's leftover and holds no live profile.
 for (const entry of readdirSync(tmpdir())) {
   if (!entry.startsWith('editor-test-profile-')) continue
   try {
     const dir = join(tmpdir(), entry)
-    if (Date.now() - statSync(dir).mtimeMs > 24 * 60 * 60 * 1000) {
+    if (Date.now() - statSync(dir).mtimeMs > 60 * 60 * 1000) {
       rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 })
     }
   } catch { /* best effort */ }
