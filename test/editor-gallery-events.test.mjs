@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-
-let capturedExtraKeys = null
 
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
     if (
       specifier === 'superagent' ||
       specifier === './examples.json' ||
+      specifier === './repl-v2.js' ||
       specifier === 'codemirror-minified/lib/codemirror' ||
       specifier.startsWith('codemirror-minified/')
     ) {
@@ -17,6 +18,27 @@ const hooks = registerHooks({
     return nextResolve(specifier, context)
   },
   load(url, context, nextLoad) {
+    if (url.endsWith('/src/stores/store.js')) {
+      const source = readFileSync(fileURLToPath(url), 'utf8').replace(
+        'import.meta.env.VITE_SERVER_URL',
+        'globalThis.__VITE_SERVER_URL',
+      )
+      return { shortCircuit: true, format: 'module', source }
+    }
+    if (url === 'stub:./repl-v2.js') {
+      return {
+        shortCircuit: true,
+        format: 'module',
+        source: `
+          export function formatError(err) { return String(err) }
+          export default {
+            eval(code, cb) {
+              if (cb) cb({ errorMessage: '', isError: false, codeString: code })
+            }
+          }
+        `,
+      }
+    }
     if (url === 'stub:superagent') {
       return { shortCircuit: true, format: 'module', source: 'export default {}' }
     }
@@ -49,6 +71,7 @@ const hooks = registerHooks({
   },
 })
 
+const { default: store } = await import('../src/stores/store.js')
 const { default: galleryStore } = await import('../src/stores/gallery-store.js')
 const { default: HydraEditor } = await import('../src/views/editor/editor.js')
 hooks.deregister()
@@ -82,8 +105,9 @@ test('Shift-Ctrl-L emits gallery: save to URL and updates URL via gallery-store'
   }
 
   try {
-    const state = { serverURL: '' }
+    const state = {}
     const emitter = makeEmitter()
+    store(state, emitter)
     galleryStore(state, emitter)
     emitter.emit('hydra loaded')
 
@@ -106,7 +130,7 @@ test('Shift-Ctrl-L emits gallery: save to URL and updates URL via gallery-store'
   }
 })
 
-test('showCode=false and show-code=false emit ui: hide info so state.showUI and state.showInfo are both false', () => {
+test('showCode=false and show-code=false hide UI and info modal through real store.js listeners', () => {
   const prevWindow = globalThis.window
   try {
     for (const query of ['?showCode=false', '?show-code=false']) {
@@ -115,19 +139,22 @@ test('showCode=false and show-code=false emit ui: hide info so state.showUI and 
         history: { pushState() {}, replaceState() {} },
         addEventListener() {},
       }
-      const state = { serverURL: '', showUI: true, showInfo: true, showExtensions: false }
+      const state = {}
       const emitter = makeEmitter()
-      // Mirror real store.js listeners for ui: hide all and ui: hide info
-      emitter.on('ui: hide all', () => { state.showUI = false })
-      emitter.on('ui: hide info', () => { state.showInfo = false; state.showExtensions = false })
+      store(state, emitter)
       galleryStore(state, emitter)
       emitter.emit('hydra loaded')
 
-      assert.equal(state.showUI, false, `${query} must set showUI = false`)
-      assert.equal(state.showInfo, false, `${query} must set showInfo = false`)
+      assert.equal(state.showUI, false, `${query} must toggle state.showUI to false via real store.js`)
+      assert.equal(state.showInfo, false, `${query} must set state.showInfo to false via real store.js`)
+      assert.equal(state.showExtensions, false, `${query} must keep state.showExtensions false via real store.js`)
       assert.ok(
         emitter.events.some((e) => e.event === 'ui: hide info'),
         `${query} must emit 'ui: hide info'`,
+      )
+      assert.ok(
+        emitter.events.some((e) => e.event === 'render'),
+        `${query} must trigger real store.js render emissions`,
       )
     }
   } finally {
