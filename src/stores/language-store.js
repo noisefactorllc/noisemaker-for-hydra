@@ -94,6 +94,9 @@ export default function store(state, emitter) {
         updateAvailableLanguages()
         emitter.emit('render')
       })
+      .catch(error => {
+        console.warn('Unable to load translation', lang, error)
+      })
   }
   // const path = `${window.location.origin}/locales/es.json`
 
