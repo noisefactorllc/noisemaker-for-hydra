@@ -1,5 +1,22 @@
 var logElement
 
+const renderDiagnosticLog = (el, msg, className = '') => {
+  if (!el) return
+  const text = msg === undefined || msg === null ? '' : String(msg)
+  const doc = el.ownerDocument || (typeof document !== 'undefined' ? document : null)
+  if (!doc) {
+    el.textContent = ` >>  ${text}  `
+    return
+  }
+  const span = doc.createElement('span')
+  if (className) span.className = String(className)
+  span.textContent = ` ${text} `
+  el.textContent = ''
+  el.appendChild(doc.createTextNode(' >> '))
+  el.appendChild(span)
+  el.appendChild(doc.createTextNode(' '))
+}
+
 const init = (el) => {
   // logElement = document.createElement('div')
   // logElement.className = "console cm-s-tomorrow-night-eighties"
@@ -8,7 +25,7 @@ const init = (el) => {
 }
 const log = (msg, className = "") => {
   console.log('logging', msg, className)
-  if (logElement) logElement.innerHTML = ` >> <span class=${className}> ${msg} </span> `
+  renderDiagnosticLog(logElement, msg, className)
 }
 const hide = () => {
   if (logElement) logElement.style.display = 'none'
@@ -25,5 +42,5 @@ const toggle = () => {
 }
 
 
-const exports = { init, log, hide, show, toggle }
-export { exports as default, log, hide, show, toggle }
+const exports = { init, log, hide, show, toggle, renderDiagnosticLog }
+export { exports as default, log, hide, show, toggle, renderDiagnosticLog }
