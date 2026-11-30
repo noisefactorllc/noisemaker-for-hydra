@@ -1,8 +1,13 @@
 import Gallery from './gallery.js'
-let sketches
 
 export default function galleryStore(state, emitter) {
+    let sketches
+
     emitter.on('hydra loaded', function () {
+        if (sketches && typeof sketches.dispose === 'function') {
+          sketches.dispose()
+        }
+        sketches = null
 
         sketches = new Gallery((code, sketchFromURL) => {
           emitter.emit('load and eval code', code, false)

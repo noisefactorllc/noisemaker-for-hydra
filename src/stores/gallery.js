@@ -26,11 +26,19 @@ export default class Gallery {
     this.setSketchFromURL(window.location.search, callback)
     //  callback(this.code, this.foundSketch)
     // })
-    window.addEventListener('popstate', (event) => {
+    this._onPopstate = (event) => {
       this.setSketchFromURL(window.location.search, callback)
       // console.log("location: " + document.location + ", state: " + JSON.stringify(event.state));
-    });
+    }
+    window.addEventListener('popstate', this._onPopstate)
     this.setRandomSketch = this.setRandomSketch.bind(this)
+  }
+
+  dispose() {
+    if (this._onPopstate && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('popstate', this._onPopstate)
+      this._onPopstate = null
+    }
   }
 
   clear() {
