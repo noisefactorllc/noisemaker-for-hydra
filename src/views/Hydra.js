@@ -12,16 +12,25 @@ export default class HydraCanvas extends Component {
     this.emit = emit
     this.canvas = null
     this.hydra = null
-    this._unloaded = false
+    this._loadGeneration = 0
   }
 
   load(element) {
-    this._unloaded = false
+    const generation = ++this._loadGeneration
+    const previousRenderer = this.hydra
+    this.hydra = null
+    if (previousRenderer) {
+      previousRenderer.stop()
+      Promise.resolve(previousRenderer.dispose()).catch(error => {
+        if (typeof window._reportError === 'function') window._reportError(error)
+      })
+      if (window.hydraSynth === previousRenderer) window.hydraSynth = null
+    }
     this.canvas = element.querySelector('canvas')
     window.P5 = P5
 
     this._engineReady = createNoisemakerRuntime({ canvas: this.canvas }).then(renderer => {
-      if (this._unloaded) {
+      if (generation !== this._loadGeneration) {
         renderer.stop()
         return Promise.resolve(renderer.dispose()).then(() => renderer)
       }
@@ -38,7 +47,7 @@ export default class HydraCanvas extends Component {
   }
 
   unload() {
-    this._unloaded = true
+    this._loadGeneration += 1
     const renderer = this.hydra
     this.hydra = null
     if (renderer) {
