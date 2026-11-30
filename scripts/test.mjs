@@ -175,7 +175,10 @@ async function runEditor(path, windowSize = '1024,768') {
       await new Promise(resolve => setTimeout(resolve, 5000 * Math.min(attempt, 4)))
     }
     const result = launchChrome(url, windowSize)
-    if (result.error?.code !== 'ETIMEDOUT' && result.status === 0) return result
+    if (result.error?.code !== 'ETIMEDOUT' && result.status === 0) {
+      if (attempt > 1) console.log(`[editor-test] relaunch recovered ${url}`)
+      return result
+    }
     // A one-off runner hiccup (CDN stall, GPU process stall) can hang a single
     // headless page past its timeout without producing any verdict. A GPU host
     // can also make Chrome exit non-zero after a complete --dump-dom capture
@@ -326,26 +329,15 @@ const cases = [
     const extraPages = testCase.extraPages || []
     if (testCase.extraPage) extraPages.push(testCase.extraPage)
     for (const extra of extraPages) {
-      let extraResult = null
-      let extraDom = ''
-      let extraOk = false
-      let extraAttempts = 0
-      for (let attempt = 1; attempt <= EDITOR_LAUNCH_ATTEMPTS && !extraOk; attempt++) {
-        if (attempt > 1) {
-          console.error(`[editor-test] retrying ${extra.path} (attempt ${attempt} of ${EDITOR_LAUNCH_ATTEMPTS})`)
-          await new Promise(resolve => setTimeout(resolve, 5000 * Math.min(attempt, 4)))
-        }
-        extraResult = await runEditor(extra.path, extra.windowSize)
-        extraDom = extraResult.stdout || ''
-        extraOk = extra.expected.every(part => extraDom.includes(part)) && extraResult.status === 0
-        extraAttempts = attempt
-      }
+      // runEditor carries the whole launch budget for this page, so one
+      // call bounds the page to EDITOR_LAUNCH_ATTEMPTS launches.
+      const extraResult = await runEditor(extra.path, extra.windowSize)
+      const extraDom = extraResult.stdout || ''
+      const extraOk = extra.expected.every(part => extraDom.includes(part)) && extraResult.status === 0
       if (!extraOk) {
         const extraTail = extraDom.slice(-600) || '(no stdout)'
         const extraErr = extraResult && extraResult.stderr ? ` ${extraResult.stderr.slice(-400)}` : ''
         failures.push(`extraPage ${extra.path} did not pass: ${extraTail}${extraErr}`)
-      } else if (extraAttempts > 1) {
-        console.log(`[editor-test] relaunch recovered ${extra.path}`)
       }
     }
 
