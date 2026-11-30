@@ -93,7 +93,7 @@ export default class Gallery {
     }
     if (showCode === 'false') {
       this.emitter.emit('ui: hide all')
-      this.emitter.emit('hide info')
+      this.emitter.emit('ui: hide info')
     }
     //
     //   // console.log('found ', sketch)

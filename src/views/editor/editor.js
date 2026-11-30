@@ -49,7 +49,7 @@ export default class Editor extends EventEmitter {
       } else if (e === 'editor:formatCode') {
         this.formatCode()
       } else if (e == 'gallery:saveToURL') {
-        this.emit('editor: save to URL', this.cm.getValue())
+        this.emit('gallery: save to URL', this.cm.getValue())
       } else {
         this.emit(e, this)
       }
