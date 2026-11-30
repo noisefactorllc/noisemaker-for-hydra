@@ -165,3 +165,63 @@ test('runtime preserves CanvasRenderer texture and pass contracts', async () => 
   assert.deepEqual(renderer.pipeline.graph.passes[0].samplerTypes, { noiseTex: 'sampler3D' })
 })
 
+test('createNoisemakerRuntime disposes renderer when loadManifest fails', async () => {
+  const calls = []
+  class CanvasRenderer {
+    constructor() { this.manifest = {} }
+    async loadManifest() { throw new Error('manifest unavailable') }
+    async loadEffects() { calls.push('loadEffects') }
+    start() { calls.push('start') }
+    stop() { calls.push('stop') }
+    async dispose() { calls.push('dispose') }
+  }
+  const extension = { async loadHydraEffects() { return { CanvasRenderer } } }
+
+  await assert.rejects(
+    runtimeModule.createNoisemakerRuntime({ canvas: { width: 64, height: 64 }, extension }),
+    /manifest unavailable/
+  )
+  assert.deepEqual(calls, ['stop', 'dispose'])
+})
+
+test('createNoisemakerRuntime disposes renderer when loadEffects fails', async () => {
+  const calls = []
+  class CanvasRenderer {
+    constructor() { this.manifest = { 'synth/noise': {} } }
+    async loadManifest() { calls.push('loadManifest') }
+    async loadEffects() { throw new Error('effects unavailable') }
+    start() { calls.push('start') }
+    stop() { calls.push('stop') }
+    async dispose() { calls.push('dispose') }
+  }
+  const extension = { async loadHydraEffects() { return { CanvasRenderer } } }
+
+  await assert.rejects(
+    runtimeModule.createNoisemakerRuntime({ canvas: { width: 64, height: 64 }, extension }),
+    /effects unavailable/
+  )
+  assert.deepEqual(calls, ['loadManifest', 'stop', 'dispose'])
+})
+
+test('createNoisemakerRuntime disposes renderer when start fails without masking primary error', async () => {
+  const calls = []
+  class CanvasRenderer {
+    constructor() { this.manifest = {} }
+    async loadManifest() { calls.push('loadManifest') }
+    async loadEffects() {}
+    start() { throw new Error('start failed') }
+    stop() { calls.push('stop') }
+    async dispose() {
+      calls.push('dispose')
+      throw new Error('dispose failed')
+    }
+  }
+  const extension = { async loadHydraEffects() { return { CanvasRenderer } } }
+
+  await assert.rejects(
+    runtimeModule.createNoisemakerRuntime({ canvas: { width: 64, height: 64 }, extension }),
+    /start failed/
+  )
+  assert.deepEqual(calls, ['loadManifest', 'stop', 'dispose'])
+})
+
