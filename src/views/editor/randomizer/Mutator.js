@@ -44,7 +44,7 @@ export default class Mutator {
 
   mutate({ reroll = false } = {}) {
     const source = this.editor.cm.getValue()
-    this.undoStack.push({ text: source, lastLitX: this.lastLitX })
+    const previousLastLitX = this.lastLitX
 
     try {
       const { renderer, engine } = runtime()
@@ -52,19 +52,21 @@ export default class Mutator {
       const numbers = collectNumbers(ast)
       if (numbers.length === 0) return source
 
-      if (numbers.length !== this.initialVector.length) {
-        this.initialVector = numbers.map(node => node.value)
-      }
-      const index = reroll && this.lastLitX != null
-        ? this.lastLitX
+      const nextInitialVector = numbers.length !== this.initialVector.length
+        ? numbers.map(node => node.value)
+        : this.initialVector
+      const index = reroll && previousLastLitX != null && previousLastLitX < numbers.length
+        ? previousLastLitX
         : Math.floor(Math.random() * numbers.length)
-      this.lastLitX = index
       numbers[index].value = this.glitchRelToInit(
         numbers[index].value,
-        this.initialVector[index]
+        nextInitialVector[index]
       )
 
       const updated = unparseProgram(engine, ast)
+      this.undoStack.push({ text: source, lastLitX: previousLastLitX })
+      this.initialVector = nextInitialVector
+      this.lastLitX = index
       this.editor.cm.setValue(updated)
       compile(renderer, updated)
       return updated
