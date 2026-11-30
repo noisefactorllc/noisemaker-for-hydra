@@ -122,8 +122,13 @@ export default class Gallery {
 
   setSketchFromCode(base64Code, callback) {
     if (base64Code) {
-      this.code = this.decodeBase64(base64Code)
-      this.foundSketch = true
+      const decoded = this.decodeBase64(base64Code)
+      if (decoded !== null) {
+        this.code = decoded
+        this.foundSketch = true
+      } else {
+        this.setRandomSketch()
+      }
     } else {
       this.setRandomSketch()
     }
@@ -160,11 +165,20 @@ export default class Gallery {
     return btoa(encodeURIComponent(text))
   }
   decodeBase64(base64Code) {
-    return decodeURIComponent(atob(base64Code))
+    try {
+      return decodeURIComponent(atob(base64Code))
+    } catch (error) {
+      console.warn('Invalid base64 code in URL:', error)
+      return null
+    }
   }
 
   setSketch(sketch) {
     let code = this.decodeBase64(sketch.code)
+    if (code === null) {
+      this.setRandomSketch()
+      return
+    }
     if (code.indexOf(license) < 0)
       code =
         `${license}
