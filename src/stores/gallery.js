@@ -217,16 +217,21 @@ hydraOsc(frequency: ${frequency}, sync: 0.1, offset: 0)
 
   // shares via twitter
   shareSketch(code, hydra, name) {
-    this.saveSketch(code, () => {
-      console.log("URL is", this.url, 'sketch is', this.current)
+    this.saveSketch(code, (err) => {
+      if (err || !this.current || !this.current.sketch_id) return
+      if (!hydra || typeof hydra.getScreenImage !== 'function') return
+      const sketchId = this.current.sketch_id
+      const shareUrl = this.url
+      console.log("URL is", shareUrl, 'sketch is', this.current)
       hydra.getScreenImage((img) => {
+        if (!img) return
         request
           // .post('/image')
           .post(`${this.state.serverURL}/image`)
           .attach('previewImage', img)
           .query({
-            url: this.url,
-            sketch_id: this.current.sketch_id,
+            url: shareUrl,
+            sketch_id: sketchId,
             name: name
           })
           // .send({
