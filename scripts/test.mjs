@@ -175,10 +175,14 @@ async function runEditor(path, windowSize = '1024,768') {
       await new Promise(resolve => setTimeout(resolve, 5000 * Math.min(attempt, 4)))
     }
     const result = launchChrome(url, windowSize)
-    if (result.error?.code !== 'ETIMEDOUT') return result
+    if (result.error?.code !== 'ETIMEDOUT' && result.status === 0) return result
     // A one-off runner hiccup (CDN stall, GPU process stall) can hang a single
-    // headless page past its timeout without producing any verdict. Assertion
-    // failures are never retried; only a timed-out launch is.
+    // headless page past its timeout without producing any verdict. A GPU host
+    // can also make Chrome exit non-zero after a complete --dump-dom capture
+    // (shutdown-crash noise). Retry both within the same budget; the case
+    // verdict decides on the final capture's content. Assertion failures are
+    // never retried; only a timed-out or non-zero-exit launch is.
+    if (attempt === EDITOR_LAUNCH_ATTEMPTS) return result
   }
   throw new Error(`Chrome did not finish ${url} within ${EDITOR_TIMEOUT_MS / 1000} s per attempt across ${EDITOR_LAUNCH_ATTEMPTS} attempts`)
 }
@@ -349,6 +353,7 @@ const cases = [
       console.error(`[editor-test] FAIL ${testCase.name}`)
       if (!sourceLoaded) console.error('[editor-test] expected DSL did not load')
       if (!expectedDomPresent) console.error(`[editor-test] expected DOM missing: ${expectedDom.filter(part => !dom.includes(part)).join(' | ')}`)
+      if (result.status !== 0) console.error(`[editor-test] Chrome exited with status ${result.status}`)
       if (failures.length > 0) console.error(`[editor-test] diagnostics: ${failures.join(', ')}`)
       if (result.stderr) console.error(result.stderr.trim())
       exitCode = 1
