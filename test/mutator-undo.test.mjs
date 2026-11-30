@@ -53,8 +53,15 @@ test('Mutator.mutate leaves undoStack and redo tail intact on unready runtime, p
     const editor = makeEditor(initial)
     const mutator = new Mutator(editor)
 
-    const mutated = mutator.mutate()
-    assert.notEqual(mutated, initial)
+    const prevRandom = Math.random
+    let mutated
+    try {
+      Math.random = () => 0.25
+      mutated = mutator.mutate()
+    } finally {
+      Math.random = prevRandom
+    }
+    assert.equal(mutated, 'search hydra\nosc(freq: 5).write(o0)')
     assert.equal(mutator.undoStack.stack.length, 1)
 
     mutator.doUndo()
