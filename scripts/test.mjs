@@ -310,15 +310,10 @@ const cases = [
     const extraPages = testCase.extraPages || []
     if (testCase.extraPage) extraPages.push(testCase.extraPage)
     for (const extra of extraPages) {
-      // A slow page can finish its async engine load after the DOM dump, and
-      // a transient runner fault can reach the page as its own error marker.
-      // Both are launch-level failures, so give the page the same bounded
-      // relaunch budget as a hung launch. The verdict still requires the
-      // ready marker and a clean exit on the final attempt, so a defect that
-      // reproduces on every attempt keeps failing within the budget.
       let extraResult = null
       let extraDom = ''
       let extraOk = false
+      let extraAttempts = 0
       for (let attempt = 1; attempt <= EDITOR_LAUNCH_ATTEMPTS && !extraOk; attempt++) {
         if (attempt > 1) {
           console.error(`[editor-test] retrying ${extra.path} (attempt ${attempt} of ${EDITOR_LAUNCH_ATTEMPTS})`)
@@ -327,11 +322,14 @@ const cases = [
         extraResult = await runEditor(extra.path, extra.windowSize)
         extraDom = extraResult.stdout || ''
         extraOk = extra.expected.every(part => extraDom.includes(part)) && extraResult.status === 0
+        extraAttempts = attempt
       }
       if (!extraOk) {
         const extraTail = extraDom.slice(-600) || '(no stdout)'
         const extraErr = extraResult && extraResult.stderr ? ` ${extraResult.stderr.slice(-400)}` : ''
         failures.push(`extraPage ${extra.path} did not pass: ${extraTail}${extraErr}`)
+      } else if (extraAttempts > 1) {
+        console.log(`[editor-test] relaunch recovered ${extra.path}`)
       }
     }
 
