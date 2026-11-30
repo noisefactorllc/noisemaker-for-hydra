@@ -148,6 +148,6 @@ test('a browser-facing changed path with no unit match runs the browser suite on
     env: { ...process.env, NM_CHANGED_FILES: htmlPath },
     timeout: 240_000
   })
-  assert.equal(r.status, 0, `browser suite exited ${r.status}: ${r.stdout.slice(-2000) || '(no stdout)'} ${r.stderr.slice(-2000) || '(no stderr)'}`)
+  assert.equal(r.status, 0, `browser suite exited ${r.status}: ${r.stdout.slice(-2000) || '(no stdout)'} ${r.stderr.slice(-16000) || '(no stderr)'}`)
   assert.match(r.stdout, /\[editor-test\] PASS/, 'the browser suite must run for a browser-facing change')
 })

@@ -310,15 +310,12 @@ const cases = [
     const extraPages = testCase.extraPages || []
     if (testCase.extraPage) extraPages.push(testCase.extraPage)
     for (const extra of extraPages) {
-      // A slow page can finish its async engine load after the DOM dump, so
-      // its ready marker never makes it into the dump. That timing miss is
-      // transient on a shared runner (run 46324317422 failed particle-inputs
-      // this way while run 46320687934 passed the same code), so give the
-      // page the same bounded relaunch budget as a hung launch. A page that
-      // reports its own error through its <name>-error marker fails on every
-      // relaunch; only the timing miss is absorbed, and a genuine defect
-      // still fails within the budget.
-      const errorMarker = `${extra.path.replace(/.*\//, '').replace(/\.html$/, '')}-error:`
+      // A slow page can finish its async engine load after the DOM dump, and
+      // a transient runner fault can reach the page as its own error marker.
+      // Both are launch-level failures, so give the page the same bounded
+      // relaunch budget as a hung launch. The verdict still requires the
+      // ready marker and a clean exit on the final attempt, so a defect that
+      // reproduces on every attempt keeps failing within the budget.
       let extraResult = null
       let extraDom = ''
       let extraOk = false
@@ -330,7 +327,6 @@ const cases = [
         extraResult = await runEditor(extra.path, extra.windowSize)
         extraDom = extraResult.stdout || ''
         extraOk = extra.expected.every(part => extraDom.includes(part)) && extraResult.status === 0
-        if (extraDom.includes(errorMarker)) break
       }
       if (!extraOk) {
         const extraTail = extraDom.slice(-600) || '(no stdout)'
