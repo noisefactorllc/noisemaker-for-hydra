@@ -51,11 +51,19 @@ export default class HydraCanvas extends Component {
   }
 
   getScreenImage(callback) {
-    this.canvas.toBlob(callback, 'image/png')
+    const canvas = this.hydra?.canvas || this.canvas
+    if (!canvas) {
+      if (typeof callback === 'function') callback(null)
+      return
+    }
+    canvas.toBlob(callback, 'image/png')
   }
 
   downloadFrame() {
-    this.canvas.toBlob(blob => {
+    const canvas = this.hydra?.canvas || this.canvas
+    if (!canvas) return
+    canvas.toBlob(blob => {
+      if (!blob) return
       const link = document.createElement('a')
       const date = new Date()
       link.download = `hydra-${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}-${date.getHours()}.${date.getMinutes()}.${date.getSeconds()}.png`
