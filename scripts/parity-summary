@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -65,13 +65,23 @@ async function main () {
   // volume that collects them eventually fills up and every Chrome launch
   // fails with ENOSPC before any case runs. Remove directories left by
   // older runs before making this run's own. A gate run finishes well
-  // inside an hour, so anything older than that is a dead run's leftover
-  // and holds no live profile.
+  // inside an hour, so anything older than that is a dead run's leftover.
+  // Skip a directory whose owner-pid file names a live process, because
+  // another run can still hold it.
+  function ownerAlive(dir) {
+    try {
+      process.kill(parseInt(readFileSync(join(dir, 'owner-pid'), 'utf8'), 10), 0)
+      return true
+    } catch (error) {
+      if (error.code === 'ESRCH' || error.code === 'ENOENT') return false
+      return true
+    }
+  }
   for (const entry of readdirSync(tmpdir())) {
     if (!entry.startsWith('hydra-parity-')) continue
     try {
       const dir = join(tmpdir(), entry)
-      if (Date.now() - statSync(dir).mtimeMs > 60 * 60 * 1000) {
+      if (Date.now() - statSync(dir).mtimeMs > 60 * 60 * 1000 && !ownerAlive(dir)) {
         rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 })
       }
     } catch { /* best effort */ }
@@ -80,6 +90,7 @@ async function main () {
   if (existsSync(outdir) && readdirSync(outdir).length) {
     throw new Error(`parity output directory must be empty: ${outdir}`)
   }
+  writeFileSync(join(outdir, 'owner-pid'), String(process.pid))
   mkdirSync(outdir, { recursive: true })
   process.stderr.write(`[parity-summary] evidence: ${outdir}\n`)
   const env = { ...process.env }

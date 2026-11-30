@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -104,17 +104,28 @@ const EDITOR_LAUNCH_ATTEMPTS = (() => {
 // fills up and every Chrome launch fails with ENOSPC before any case runs.
 // Remove directories left by older runs before making this run's own. A
 // suite run finishes well inside an hour, so anything older than that is a
-// dead run's leftover and holds no live profile.
+// dead run's leftover. Skip a directory whose owner-pid file names a live
+// process, because another run can still hold it.
+function ownerAlive(dir) {
+  try {
+    process.kill(parseInt(readFileSync(join(dir, 'owner-pid'), 'utf8'), 10), 0)
+    return true
+  } catch (error) {
+    if (error.code === 'ESRCH' || error.code === 'ENOENT') return false
+    return true
+  }
+}
 for (const entry of readdirSync(tmpdir())) {
   if (!entry.startsWith('editor-test-profile-')) continue
   try {
     const dir = join(tmpdir(), entry)
-    if (Date.now() - statSync(dir).mtimeMs > 60 * 60 * 1000) {
+    if (Date.now() - statSync(dir).mtimeMs > 60 * 60 * 1000 && !ownerAlive(dir)) {
       rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 })
     }
   } catch { /* best effort */ }
 }
 const EDITOR_PROFILE_DIR = mkdtempSync(join(tmpdir(), 'editor-test-profile-'))
+writeFileSync(join(EDITOR_PROFILE_DIR, 'owner-pid'), String(process.pid))
 const EDITOR_DISK_CACHE_BYTES = 128 * 1024 * 1024
 
 process.on('exit', () => {
