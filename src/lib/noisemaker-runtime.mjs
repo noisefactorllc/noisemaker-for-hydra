@@ -72,41 +72,55 @@ export async function createNoisemakerRuntime({
     console.warn(`[noisemaker-runtime] device loss watch patch failed: ${err && err.message}`)
   }
 
-  await renderer.loadManifest()
-  const effectIds = Object.keys(renderer.manifest || {})
-  if (effectIds.length > 0) await renderer.loadEffects(effectIds)
-
-  // Apply the tile-aware media patch to the loaded synth/media definition.
-  // The engine already carries the full tile pipeline (setTileRegion and
-  // per-frame tileOffset/fullResolution render state); this patch extends
-  // the effect's uniform layout with slot 5 and swaps in the tile-aware
-  // mediaInput shader sources. It must run before the first render, when
-  // the engine lazily builds its program registry from the effect
-  // definition, so the compiled programs pick up the patched layout and
-  // sources.
   try {
-    patchMediaTile(renderer)
-  } catch (err) {
-    console.warn(`[noisemaker-runtime] media tile patch failed: ${err && err.message}`)
-  }
+    await renderer.loadManifest()
+    const effectIds = Object.keys(renderer.manifest || {})
+    if (effectIds.length > 0) await renderer.loadEffects(effectIds)
 
-  // Apply the explicit particle texture input patch to the loaded particle
-  // effect definitions. Upstream 06ce0927 promotes each particle sim pass's
-  // chained input read to a named surface global that defaults to the
-  // chained input, so the parameter contract gains an independently
-  // addressable surface while rendered behavior stays unchanged. Upstream
-  // 317c43ccb2ea later removed pointsEmit's surface and moved texture
-  // selection into each consuming behavior; the patch mirrors that removal
-  // and leaves bundles that already carry the moved-inputs contract as
-  // published. It must run before the first render, when the engine
-  // lazily builds its program registry from the effect definition, and
-  // before any DSL compile reads the effect's globals.
-  try {
-    patchParticleInputs(renderer)
-  } catch (err) {
-    console.warn(`[noisemaker-runtime] particle input patch failed: ${err && err.message}`)
-  }
+    // Apply the tile-aware media patch to the loaded synth/media definition.
+    // The engine already carries the full tile pipeline (setTileRegion and
+    // per-frame tileOffset/fullResolution render state); this patch extends
+    // the effect's uniform layout with slot 5 and swaps in the tile-aware
+    // mediaInput shader sources. It must run before the first render, when
+    // the engine lazily builds its program registry from the effect
+    // definition, so the compiled programs pick up the patched layout and
+    // sources.
+    try {
+      patchMediaTile(renderer)
+    } catch (err) {
+      console.warn(`[noisemaker-runtime] media tile patch failed: ${err && err.message}`)
+    }
 
-  renderer.start()
-  return renderer
+    // Apply the explicit particle texture input patch to the loaded particle
+    // effect definitions. Upstream 06ce0927 promotes each particle sim pass's
+    // chained input read to a named surface global that defaults to the
+    // chained input, so the parameter contract gains an independently
+    // addressable surface while rendered behavior stays unchanged. Upstream
+    // 317c43ccb2ea later removed pointsEmit's surface and moved texture
+    // selection into each consuming behavior; the patch mirrors that removal
+    // and leaves bundles that already carry the moved-inputs contract as
+    // published. It must run before the first render, when the engine
+    // lazily builds its program registry from the effect definition, and
+    // before any DSL compile reads the effect's globals.
+    try {
+      patchParticleInputs(renderer)
+    } catch (err) {
+      console.warn(`[noisemaker-runtime] particle input patch failed: ${err && err.message}`)
+    }
+
+    renderer.start()
+    return renderer
+  } catch (err) {
+    try {
+      renderer.stop?.()
+    } catch (_) {
+      // Preserve the primary initialization error.
+    }
+    try {
+      await renderer.dispose?.()
+    } catch (_) {
+      // Preserve the primary initialization error.
+    }
+    throw err
+  }
 }
