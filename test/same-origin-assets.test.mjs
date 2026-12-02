@@ -3,6 +3,7 @@ import test from 'node:test'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { resolveSameOriginLocalizationUrl } from '../src/stores/language-store.js'
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const THIRD_PARTY_RE = /cdnjs|googleapis|gstatic|glitch/i
@@ -63,10 +64,28 @@ test('same-origin p5, Chivo font, and favicon assets exist in public/ and dist/'
   }
 })
 
-test('language store uses bundled default resources without third-party l10n fetches', () => {
+test('language store drops third-party l10n fetches while allowing opt-in same-origin l10n-url', () => {
   const storeSource = readFileSync(join(ROOT, 'src/stores/language-store.js'), 'utf8')
   assert.doesNotMatch(storeSource, /raw\.githubusercontent\.com|hydra-synth\/l10n|hackmd\.io/i)
-  assert.doesNotMatch(storeSource, /\bfetch\s*\(/, 'language-store.js must not fetch remote localization bundles')
+
+  const base = 'https://hydra.noisedeck.app'
+  assert.equal(
+    resolveSameOriginLocalizationUrl('/locales/es.json', base),
+    'https://hydra.noisedeck.app/locales/es.json',
+  )
+  assert.equal(
+    resolveSameOriginLocalizationUrl('https://hydra.noisedeck.app/locales/fr.json', base),
+    'https://hydra.noisedeck.app/locales/fr.json',
+  )
+  assert.equal(
+    resolveSameOriginLocalizationUrl('https://raw.githubusercontent.com/hydra-synth/l10n/main/es/editor.json', base),
+    null,
+  )
+  assert.equal(
+    resolveSameOriginLocalizationUrl('//evil.example/es.json', base),
+    null,
+  )
+  assert.equal(resolveSameOriginLocalizationUrl('', base), null)
 
   const distAssetsDir = join(ROOT, 'dist/assets')
   for (const file of readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'))) {
