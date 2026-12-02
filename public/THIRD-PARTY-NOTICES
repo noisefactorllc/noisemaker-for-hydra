@@ -16,22 +16,14 @@ companion engine bundle `/_engine/hydra-synth.js` is generated from this
 repository's own sources (the Noisemaker-powered replacement for Hydra's
 renderer) and carries the repository's AGPL license.
 
-Also served from third-party origins at runtime (not bundled here)
-------------------------------------------------------------------
-
-- p5.js 1.4.0, loaded from cdnjs.cloudflare.com by `/index.html` —
-  p5.js contributors. GNU Lesser General Public License, version 2.1.
-- Google Fonts "Chivo" (fonts.googleapis.com), requested by
-  `/index.html` — Google. SIL Open Font License 1.1.
-- A favicon from cdn.glitch.com, requested by `/index.html`.
-
 Vendored third-party files shipped in this artifact
 ---------------------------------------------------
 
-- p5.js v1.6.0 (`/p5.min.js`; served locally but not referenced by the
-  default page, which loads p5.js 1.4.0 from cdnjs as noted above) —
+- p5.js v1.6.0 (`/p5.min.js`, loaded locally by `/index.html`) —
   p5.js contributors. GNU Lesser General Public License, version 2.1.
   The license notice is embedded in the distributed minified file.
+- Chivo (`/css/chivo.css`, `/webfonts/chivo-*.woff2`) — Omnibus-Type /
+  Google Fonts. SIL Open Font License 1.1.
 - Font Awesome Free 5.2.0 (`/css/fontawesome.css`, `/webfonts/*`) by
   @fontawesome — https://fontawesome.com. Icons: CC BY 4.0. Fonts:
   SIL OFL 1.1. Code: MIT License. The license header is embedded in
