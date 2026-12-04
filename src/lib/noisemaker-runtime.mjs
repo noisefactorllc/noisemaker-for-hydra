@@ -2,6 +2,7 @@ import { patchMediaTile } from './noisemaker-media-tile.mjs'
 import { patchParticleInputs } from './noisemaker-particle-inputs.mjs'
 import { patchContextLossGuards } from './noisemaker-context-loss.mjs'
 import { patchDeviceLossWatch } from './noisemaker-device-loss.mjs'
+import { patchGraphSwapCleanup } from './noisemaker-graph-swap-cleanup.mjs'
 
 export const DEFAULT_NOISEMAKER_CDN = 'https://shaders.noisedeck.app/1'
 
@@ -70,6 +71,20 @@ export async function createNoisemakerRuntime({
     patchDeviceLossWatch(renderer)
   } catch (err) {
     console.warn(`[noisemaker-runtime] device loss watch patch failed: ${err && err.message}`)
+  }
+
+  // Carry upstream e849778db0fb's graph-swap resource cleanup through the
+  // renderer's existing interfaces: a successful graph swap reclaims the
+  // swapped-out graph's dynamic surfaces, textures and framebuffers and
+  // releases programs no pass renders with, and a refused swap destroys
+  // nothing and never leaves the candidate graph current. Forward-safe: a
+  // bundle carrying the cleanup natively is left as published. It must run
+  // before the first compile, so the outgoing graph's resources are
+  // snapshotted before every swap.
+  try {
+    patchGraphSwapCleanup(renderer)
+  } catch (err) {
+    console.warn(`[noisemaker-runtime] graph swap cleanup patch failed: ${err && err.message}`)
   }
 
   try {
