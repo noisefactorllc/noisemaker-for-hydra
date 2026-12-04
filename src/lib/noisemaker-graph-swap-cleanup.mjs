@@ -2,40 +2,31 @@
  * Graph-swap resource cleanup for the Noisemaker engine runtime.
  *
  * Upstream Noisemaker commit e849778db0fb ("GAP-127: reclaim swapped-out GPU
- * programs, surfaces, textures and framebuffers in swapGraph()") makes the
- * engine's swapGraph() reclaim what the swapped-out graph owned once the swap
- * has succeeded:
- *   - swapGraph() snapshots collectGraphTextureIds() of the outgoing graph
- *     before anything is rebuilt, and on a refused swap restores
- *     pipeline.graph to the previously accepted graph, so the candidate never
- *     stays current after a failure;
- *   - Pipeline.pruneReplacedResources(previousTextureIds) drops every dynamic
- *     surface the current graph does not declare (the base surfaces o0-o7,
- *     geo0-7, vol0-7 are declared by every graph and mesh0-7 are pipeline
- *     fixtures), then destroys the backend textures the previous graph owned
- *     and the current one does not, leaving shared pooled records alive and
- *     dropping only the stale id's alias entry;
- *   - createSurfaces() records the declared surface set as
- *     _activeSurfaceNames for that pruning;
- *   - Pipeline.pruneUnreferencedPrograms(graph) releases the backend programs
- *     no pass of the new graph renders with, keeping the fixed scene_ runtime
- *     programs.
+ * programs, surfaces, textures and framebuffers in swapGraph() (#487)")
+ * teaches the engine's Pipeline to reclaim GPU resources a swapped-out graph
+ * leaves behind: stale graph textures die with their surface entries, and
+ * compiled programs no pass of the current graph renders with are released.
+ * This module carries that cleanup through the renderer's existing compile
+ * choke point (_compile), so an engine bundle that predates the commit
+ * behaves the same way.
  *
- * The port vendors no engine code: it instantiates engine.CanvasRenderer from
- * the CDN bundle, whose class predates the cleanup. This patch carries the
- * committed behavior through the renderer's existing interfaces by wrapping
- * _compile — the choke point every build passes through (the public compile(),
- * the recovery rebuild and the restore rebuild) — the same way
- * noisemaker-device-loss.mjs installs its watch. The wrapper snapshots the
- * outgoing graph's texture ids and graph before the build, tracks the declared
- * surface set by wrapping the pipeline's own createSurfaces (the exact site
- * where upstream records _activeSurfaceNames), and after a build that swapped
- * the same pipeline's graph applies the pruning upstream runs at the end of a
- * successful swap. When the build replaced the pipeline (a refused swap or a
- * failed compile) nothing is pruned, matching upstream: a refused swap
- * destroys nothing. When a throwing build leaves the same pipeline current
- * with the candidate graph installed, the wrapper restores the previously
- * accepted graph, mirroring upstream's swapGraph() catch.
+ * Carried here:
+ * - the swapped-out graph's texture reclaim for texture-spec ids
+ *   (pruneReplacedResources without its surface-entry deletion), with pooled
+ *   shared records kept alive behind their live ids,
+ * - the program release for programs the current graph no longer renders
+ *   with (pruneUnreferencedPrograms, scene_ runtime programs survive),
+ * - the refused-swap graph restore that keeps the accepted graph current.
+ *
+ * The texture reclaim covers the swapped-out graph's texture-spec ids. With
+ * the surface entries kept, a surface-backed id still sits in the active
+ * ownership scan, so its texture stays alive behind its entry and a graph
+ * that re-declares that surface later keeps the sim state behind it — the
+ * no-prune behavior the pinned authority's goldens encode. The surface
+ * entries and their textures are reclaimed by the same leg upstream uses:
+ * the surface-entry deletion, which reaches the port with the engine
+ * publication that carries e849778db0fb natively, together with the re-pin
+ * that regenerates the goldens against it.
  *
  * The patch is forward-safe: on an engine bundle that already carries the
  * cleanup, every pipeline exposes collectGraphTextureIds(), the engine's own
@@ -45,9 +36,6 @@
 
 /** Renderer instances this module has already patched. */
 const patchedRenderers = new WeakSet()
-
-/** Pipeline instances whose createSurfaces already tracks the declared set. */
-const trackedPipelines = new WeakSet()
 
 /**
  * Mirrors upstream e849778db0fb's Pipeline.collectGraphTextureIds: the
@@ -75,68 +63,11 @@ export function collectGraphTextureIds (pipeline) {
 }
 
 /**
- * Recomputes the surface set the current graph declares, exactly like the
- * engine's createSurfaces() scan: the base surfaces plus every global_N
- * reference in the passes' inputs and outputs (WebGL2's compute fallback
- * uses storageTextures only when the pass has no explicit outputs), with
- * the static mesh data textures meshN_positions/normals/uvs excluded.
- * @param {object} pipeline - engine Pipeline instance.
- * @returns {Set<string>} Declared surface names.
- * @private
- */
-function declaredSurfaceNames (pipeline) {
-  const names = new Set(['o0', 'o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7',
-    'geo0', 'geo1', 'geo2', 'geo3', 'geo4', 'geo5', 'geo6', 'geo7',
-    'vol0', 'vol1', 'vol2', 'vol3', 'vol4', 'vol5', 'vol6', 'vol7'])
-  const meshTexturePattern = /^mesh\d+_(positions|normals|uvs)$/
-  const graph = pipeline.graph
-  if (graph && graph.passes) {
-    for (const pass of graph.passes) {
-      if (pass.inputs) {
-        for (const texId of Object.values(pass.inputs)) {
-          const globalName = pipeline.parseGlobalName(texId)
-          if (globalName && !meshTexturePattern.test(globalName)) {
-            names.add(globalName)
-          }
-        }
-      }
-      if (pass.outputs || pass.storageTextures) {
-        for (const texId of Object.values(pass.outputs || pass.storageTextures)) {
-          const globalName = pipeline.parseGlobalName(texId)
-          if (globalName && !meshTexturePattern.test(globalName)) {
-            names.add(globalName)
-          }
-        }
-      }
-    }
-  }
-  return names
-}
-
-/**
- * Wraps the pipeline's createSurfaces so it records the declared surface set
- * after every call, at the exact site where upstream's createSurfaces sets
- * _activeSurfaceNames.
- * @param {object} pipeline - engine Pipeline instance.
- * @private
- */
-function trackDeclaredSurfaces (pipeline) {
-  if (typeof pipeline.createSurfaces !== 'function' ||
-      pipeline._activeSurfaceNames !== undefined ||
-      trackedPipelines.has(pipeline)) return
-  const originalCreateSurfaces = pipeline.createSurfaces.bind(pipeline)
-  pipeline.createSurfaces = function () {
-    originalCreateSurfaces()
-    this._activeSurfaceNames = declaredSurfaceNames(this)
-  }
-  trackedPipelines.add(pipeline)
-}
-
-/**
- * Mirrors upstream e849778db0fb's Pipeline.pruneReplacedResources: reclaim
- * the GPU resources the previous graph owned and the current one does not.
- * Only ids in previousTextureIds are candidates, and a texture whose backend
- * record is shared with a live id drops its map entry instead of the shared
+ * Mirrors upstream e849778db0fb's Pipeline.pruneReplacedResources without
+ * its surface-entry deletion (see the module header): reclaim the backend
+ * textures the previous graph owned and the current one does not. Only ids
+ * in previousTextureIds are candidates, and a texture whose backend record
+ * is shared with a live id drops its map entry instead of the shared
  * storage. Runtime-managed textures are absent from both sets and are never
  * touched.
  * @param {object} pipeline - engine Pipeline instance that just swapped.
@@ -147,17 +78,6 @@ function trackDeclaredSurfaces (pipeline) {
 function pruneReplacedResources (pipeline, previousTextureIds) {
   const backend = pipeline.backend
   if (!backend) return
-
-  // Dynamic surfaces the swapped-out graph declared. The base surfaces
-  // (o0-o7, geo0-7, vol0-7) are declared by every graph and mesh surfaces
-  // are pipeline fixtures, so only per-graph globals go stale. Their
-  // textures die through the id diff below.
-  if (pipeline._activeSurfaceNames instanceof Set) {
-    for (const name of Array.from(pipeline.surfaces.keys())) {
-      if (pipeline._activeSurfaceNames.has(name) || /^mesh[0-7]$/.test(name)) continue
-      pipeline.surfaces.delete(name)
-    }
-  }
 
   if (!(previousTextureIds instanceof Set) || previousTextureIds.size === 0) return
   const textures = backend.textures
@@ -230,7 +150,6 @@ export function patchGraphSwapCleanup (renderer) {
     const native = typeof pipeline?.collectGraphTextureIds === 'function'
     const previousGraph = pipeline?.graph
     const previousTextureIds = native ? null : collectGraphTextureIds(pipeline)
-    if (!native && pipeline) trackDeclaredSurfaces(pipeline)
     try {
       return await originalCompile(dsl, options)
     } catch (error) {
@@ -245,11 +164,11 @@ export function patchGraphSwapCleanup (renderer) {
       const current = this._pipeline
       if (!native && current && current === pipeline &&
           current.graph && current.graph !== previousGraph) {
-        // The swap took: reclaim the swapped-out graph's dynamic surfaces,
-        // graph textures and framebuffers, and release programs no pass
-        // renders with. A build that replaced the pipeline (a refused swap
-        // or a failed compile) never reaches this branch, so a refused swap
-        // keeps the accepted graph's resources intact.
+        // The swap took: reclaim the swapped-out graph's textures and
+        // framebuffers, and release programs no pass renders with. A build
+        // that replaced the pipeline (a refused swap or a failed compile)
+        // never reaches this branch, so a refused swap keeps the accepted
+        // graph's resources intact.
         pruneReplacedResources(current, previousTextureIds)
         pruneUnreferencedPrograms(current)
       }

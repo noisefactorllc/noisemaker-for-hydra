@@ -2,9 +2,12 @@
  * Focused tests for the graph-swap resource cleanup the runtime patches onto
  * the engine CanvasRenderer (upstream e849778db0fb). The semantics mirror
  * upstream shaders/tests/test_webgl2_resource_lifecycle.js: a successful
- * graph swap reclaims the swapped-out graph's dynamic surfaces, textures and
- * programs, pooled alias records stay alive behind a shared record, a refused
- * swap destroys nothing and never leaves the candidate graph current.
+ * graph swap reclaims the swapped-out graph's textures and programs, pooled
+ * alias records stay alive behind a shared record, a refused swap destroys
+ * nothing and never leaves the candidate graph current, and surface entries
+ * stay as published (the surfaces-reclaim leg reaches the port with the
+ * native engine bundle, together with the re-pin that regenerates the
+ * goldens against it).
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -21,7 +24,12 @@ function fakeBackend () {
     programs: new Map(),
     destroyed: [],
     released: [],
-    destroyTexture: (texId) => { backend.destroyed.push(texId) },
+    destroyTexture: (texId) => {
+      // Mirrors the engine backend: the record leaves the texture map with
+      // its GPU texture.
+      backend.destroyed.push(texId)
+      backend.textures.delete(texId)
+    },
     releaseProgram: (program) => { backend.released.push(program) }
   }
   return backend
@@ -29,9 +37,8 @@ function fakeBackend () {
 
 // Mirrors the engine Pipeline surface the cleanup reaches into, without the
 // engine bundle: a graph (texture spec map plus passes), a surfaces Map and
-// a backend. createSurfaces() is the site where the engine records the
-// declared surface set; swapGraph() installs the candidate graph and calls
-// it in that order.
+// a backend. createSurfaces() mirrors the engine's surface (re)allocation
+// site; swapGraph() installs the candidate graph and calls it in that order.
 function fakePipeline () {
   return {
     graph: { textures: new Map(), passes: [] },
@@ -126,12 +133,15 @@ test('a native pipeline leaves every surface as published', async () => {
   assert.equal(pipeline.backend.released.length, 0)
 })
 
-test('a successful swap prunes stale surfaces, textures and programs', async () => {
+test('a successful swap prunes stale texture-spec textures and programs, surfaces stay as published', async () => {
   const pipeline = fakePipeline()
-  // The outgoing graph declares the lenia global surface and owns its
-  // textures plus an unreferenced program; the incoming graph declares only
-  // the base surfaces and renders prog_o0.
+  // The outgoing graph owns the lenia surface textures through its surface
+  // entry and a chain texture through the graph's texture specs, plus an
+  // unreferenced program; the incoming graph declares only the base surfaces
+  // and renders prog_o0.
+  pipeline.graph.textures.set('global_chain', {})
   pipeline.surfaces.set('lenia', { read: 'global_lenia', write: 'global_lenia_alt' })
+  pipeline.backend.textures.set('global_chain', { id: 'global_chain' })
   pipeline.backend.textures.set('global_lenia', { id: 'global_lenia' })
   pipeline.backend.textures.set('global_lenia_alt', { id: 'global_lenia_alt' })
   pipeline.backend.textures.set('global_o0', { id: 'global_o0' })
@@ -143,10 +153,16 @@ test('a successful swap prunes stale surfaces, textures and programs', async () 
     next: { passes: [{ program: 'prog_o0' }] }
   })
   await renderer.compile('render(o0)')
-  assert.ok(!pipeline.surfaces.has('lenia'), 'the undeclared dynamic surface is dropped')
+  assert.ok(pipeline.surfaces.has('lenia'),
+    'surface entries stay as published; the surfaces-reclaim leg flows through the native bundle')
+  assert.ok(pipeline.backend.textures.has('global_lenia') &&
+    pipeline.backend.textures.has('global_lenia_alt'),
+    'surface-backed textures stay alive behind their entries')
+  assert.ok(!pipeline.backend.textures.has('global_chain'),
+    'the swapped-out graph texture-spec texture dies')
   assert.ok(pipeline.backend.textures.has('global_o0'), 'textures the new graph does not own but never owned are untouched')
-  assert.deepEqual(pipeline.backend.destroyed.sort(),
-    ['global_lenia', 'global_lenia_alt'], 'stale graph textures die')
+  assert.deepEqual(pipeline.backend.destroyed, ['global_chain'],
+    'only the swapped-out graph texture-spec texture dies')
   assert.deepEqual(pipeline.backend.released, [{ id: 'prog_lenia' }],
     'programs no pass renders with are released')
   assert.ok(pipeline.backend.programs.has('prog_o0'))
@@ -156,9 +172,11 @@ test('a successful swap prunes stale surfaces, textures and programs', async () 
 test('a swapped-out pooled alias record stays alive behind a live id', async () => {
   const pipeline = fakePipeline()
   // The shared record lives under both a live id and the outgoing graph's
-  // alias id; the alias entry drops without destroying the shared storage.
+  // alias texture-spec id; the alias entry drops without destroying the
+  // shared storage.
   const sharedRecord = { id: 'shared' }
-  pipeline.surfaces.set('stale', { read: 'global_alias', write: 'global_stale_own' })
+  pipeline.graph.textures.set('global_alias', {})
+  pipeline.graph.textures.set('global_stale_own', {})
   pipeline.backend.textures.set('global_shared', sharedRecord)
   pipeline.backend.textures.set('global_alias', sharedRecord)
   pipeline.backend.textures.set('global_stale_own', { id: 'own' })
@@ -220,21 +238,4 @@ test('a build that keeps the same graph prunes nothing', async () => {
   assert.ok(pipeline.backend.programs.has('prog_lenia'))
   assert.equal(pipeline.backend.destroyed.length, 0)
   assert.equal(pipeline.backend.released.length, 0)
-})
-
-test('createSurfaces tracking records the declared surface set', async () => {
-  const pipeline = fakePipeline()
-  const renderer = patchedRenderer({ pipeline })
-  await renderer.compile('render(o0)')
-  assert.equal(typeof pipeline.createSurfaces, 'function')
-  pipeline.graph.passes = [{
-    program: 'p',
-    inputs: { state: 'global_lenia' }
-  }]
-  pipeline.createSurfaces()
-  assert.ok(pipeline._activeSurfaceNames instanceof Set)
-  assert.ok(pipeline._activeSurfaceNames.has('o0'), 'base surfaces stay declared')
-  assert.ok(pipeline._activeSurfaceNames.has('lenia'), 'global_N inputs are declared')
-  assert.ok(!pipeline._activeSurfaceNames.has('mesh0_positions'),
-    'static mesh data textures are not surfaces')
 })
