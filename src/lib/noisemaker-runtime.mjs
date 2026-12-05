@@ -3,6 +3,7 @@ import { patchParticleInputs } from './noisemaker-particle-inputs.mjs'
 import { patchContextLossGuards } from './noisemaker-context-loss.mjs'
 import { patchDeviceLossWatch } from './noisemaker-device-loss.mjs'
 import { patchGraphSwapCleanup } from './noisemaker-graph-swap-cleanup.mjs'
+import { patchFailedCompileRestore } from './noisemaker-failed-compile-restore.mjs'
 
 export const DEFAULT_NOISEMAKER_CDN = 'https://shaders.noisedeck.app/1'
 
@@ -85,6 +86,20 @@ export async function createNoisemakerRuntime({
     patchGraphSwapCleanup(renderer)
   } catch (err) {
     console.warn(`[noisemaker-runtime] graph swap cleanup patch failed: ${err && err.message}`)
+  }
+
+  // Carry upstream 7d5664393782's failed-compile guards through the
+  // renderer's existing interfaces: a failed WebGPU replacement build hands
+  // the canvas context back to the accepted graph's device, and a pipeline
+  // whose init fails disposes what its backend built before rethrowing.
+  // Forward-safe: a bundle carrying the guards natively reconfigures the
+  // accepted device a second time (a no-op) and disposes an already
+  // disposed pipeline (idempotent). It must run before the first compile,
+  // so every replacement build is guarded.
+  try {
+    patchFailedCompileRestore(renderer)
+  } catch (err) {
+    console.warn(`[noisemaker-runtime] failed compile restore patch failed: ${err && err.message}`)
   }
 
   try {
