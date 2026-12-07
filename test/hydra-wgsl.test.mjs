@@ -178,3 +178,80 @@ test('attachHydraWgslCompile wraps WebGPU WGSL source resolution and is idempote
   const bad = { glsl: '#version 300 es\n_hydra_marker' }
   assert.equal(backend.resolveWGSLSource(bad), 'engine-default')
 })
+
+test('convertHydraGlslProgramToWgsl preserves integer and vector-integer uniforms and declarations', () => {
+  const intProgram = `#version 300 es
+precision highp float;
+precision highp int;
+
+uniform vec2 resolution;
+uniform float time;
+uniform int _hydra_1_sides;
+uniform uint _hydra_1_mask;
+uniform ivec2 _hydra_1_grid;
+uniform uvec2 _hydra_1_tiles;
+
+out vec4 fragColor;
+
+vec4 _hydra_steps(vec2 _st, int sides, uint mask, ivec2 grid) {
+  int doubled = sides * 2;
+  const int base = 1;
+  ivec2 shifted = grid + ivec2(base, doubled);
+  uint flagged = mask + uint(1);
+  return vec4(float(shifted.x), float(shifted.y), float(flagged), 1.0);
+}
+
+void main() {
+  vec2 _st = vec2(gl_FragCoord.x, resolution.y - gl_FragCoord.y) / resolution.xy;
+  fragColor = _hydra_steps(_st, _hydra_1_sides, _hydra_1_mask, _hydra_1_grid);
+}
+`
+  const wgsl = convertHydraGlslProgramToWgsl(intProgram)
+  assert.match(wgsl, /var<uniform> _hydra_1_sides: i32;/)
+  assert.match(wgsl, /var<uniform> _hydra_1_mask: u32;/)
+  assert.match(wgsl, /var<uniform> _hydra_1_grid: vec2<i32>;/)
+  assert.match(wgsl, /var<uniform> _hydra_1_tiles: vec2<u32>;/)
+  assert.match(wgsl, /fn _hydra_steps\(_st: vec2<f32>, sides: i32, mask: u32, grid: vec2<i32>\) -> vec4<f32> \{/)
+  assert.match(wgsl, /var doubled = sides \* 2;/)
+  assert.match(wgsl, /let base = 1;/)
+  assert.match(wgsl, /var shifted = grid \+ vec2<i32>\(base, doubled\);/)
+  assert.match(wgsl, /var flagged = mask \+ u32\(1\);/)
+})
+
+test('buildWgslProgram emits i32/u32/vec<i32> bindings for integer Hydra globals', () => {
+  const program = `#version 300 es
+precision highp float;
+precision highp int;
+
+uniform vec2 resolution;
+uniform float time;
+uniform int count;
+uniform ivec2 cell;
+
+out vec4 fragColor;
+
+vec4 _hydra_quant(vec2 _st, int count, ivec2 cell) {
+  return vec4(float(count), float(cell.x), float(cell.y), 1.0);
+}
+
+void main() {
+  vec2 _st = vec2(gl_FragCoord.x, resolution.y - gl_FragCoord.y) / resolution.xy;
+  fragColor = _hydra_quant(_st, count, cell);
+}
+`
+  const def = {
+    name: 'Quant',
+    func: 'quant',
+    tags: ['src'],
+    globals: {
+      count: { type: 'int', default: 4 },
+      cell: { type: 'ivec2', default: [2, 2] }
+    },
+    shaders: { quant: { glsl: program } }
+  }
+  const engine = { getAllEffects: () => new Map([['hydra/quant', def]]) }
+  assert.equal(attachHydraWgslShaders(engine), 1)
+  assert.match(def.shaders.quant.wgsl, /var<uniform> count: i32;/)
+  assert.match(def.shaders.quant.wgsl, /var<uniform> cell: vec2<i32>;/)
+  assert.match(def.shaders.quant.wgsl, /fn _hydra_quant\(in_st: vec2<f32>, count: i32, cell: vec2<i32>\) -> vec4<f32> \{/)
+})

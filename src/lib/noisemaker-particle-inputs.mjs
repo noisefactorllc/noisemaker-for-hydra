@@ -95,6 +95,12 @@ export const PARTICLE_INPUT_WIRING = {
 // moved-inputs detection below leaves newer bundles as published.
 export const RETIRED_WIRING = new Set(['render/pointsEmit'])
 
+function normalizePasses (passes) {
+  if (Array.isArray(passes)) return passes
+  if (passes && typeof passes === 'object') return Object.values(passes)
+  return []
+}
+
 /**
  * Applies the explicit particle texture input patch to the runtime's
  * loaded effect definitions.
@@ -117,15 +123,16 @@ export function patchParticleInputs (renderer) {
 
     const instance = entry.instance
 
-    // Forward safety: a definition that already carries upstream's
-    // moved-inputs contract (the surface global sets a colorModeUniform,
-    // or the sim pass binds the surface name itself) is published wiring,
-    // not the legacy fallback the patch rewrites. Leave it untouched;
-    // rewiring it would break the separate chained-input read.
+    // Forward safety: a Portable v2 definition or a definition that already
+    // carries upstream's moved-inputs contract (the surface global sets a
+    // colorModeUniform, unset policy, or input category, or the sim pass binds
+    // the surface name itself) is published wiring, not the legacy fallback
+    // the patch rewrites. Leave it untouched; rewiring it would break the
+    // separate chained-input read.
+    if (instance.format === 'noisemaker-portable-effect') continue
     const spec = instance.globals && instance.globals[wiring.surface]
-    const simPass = Array.isArray(instance.passes)
-      ? instance.passes.find(pass => pass && pass.program === wiring.passProgram)
-      : null
+    const passList = normalizePasses(instance.passes)
+    const simPass = passList.find(pass => pass && pass.program === wiring.passProgram) || null
 
     // Upstream 27a2b58f4a17's renamed contract (fieldTex -> heightTex for
     // dla/flow/physarum) is declared on the definition itself: the effect
@@ -134,7 +141,7 @@ export function patchParticleInputs (renderer) {
     // surface there — leave the definition as published.
     const renamed = !!(instance.paramAliases && instance.paramAliases[wiring.surface])
     const movedInputs = renamed ||
-      (spec && spec.colorModeUniform) ||
+      (spec && (spec.colorModeUniform || spec.unset !== undefined || spec.ui?.category === 'input')) ||
       (simPass && simPass.inputs && simPass.inputs[wiring.surface] === wiring.surface)
     if (movedInputs) continue
 

@@ -394,3 +394,45 @@ test('patchParticleInputs tolerates a renderer without _loadedEffects', () => {
   assert.deepEqual(patchParticleInputs({}), [])
   assert.deepEqual(patchParticleInputs(null), [])
 })
+
+test('patchParticleInputs leaves Portable v2 particle definitions with object-keyed passes untouched', () => {
+  const loaded = new Map()
+  const v2Ids = [
+    ['points/dla', { fieldTex: 'heightTex' }, { heightTex: { type: 'surface', default: 'none', unset: 'chain', ui: { category: 'input' } }, diffuseTex: { type: 'surface', default: 'none', unset: 'own', ui: { category: 'input' } } }],
+    ['points/flow', { fieldTex: 'heightTex' }, { heightTex: { type: 'surface', default: 'none', unset: 'chain', ui: { category: 'input' } }, diffuseTex: { type: 'surface', default: 'none', unset: 'own', ui: { category: 'input' } } }],
+    ['points/hydraulic', undefined, { heightTex: { type: 'surface', default: 'none', unset: 'chain', ui: { category: 'input' } }, diffuseTex: { type: 'surface', default: 'none', unset: 'own', ui: { category: 'input' } } }],
+    ['points/life', undefined, { diffuseTex: { type: 'surface', default: 'none', unset: 'own', ui: { category: 'input' } } }],
+    ['points/physarum', { fieldTex: 'heightTex' }, { heightTex: { type: 'surface', default: 'none', unset: 'chain', ui: { category: 'input' } }, diffuseTex: { type: 'surface', default: 'none', unset: 'own', ui: { category: 'input' } } }],
+    ['render/pointsEmit', undefined, { heightTex: { type: 'surface', default: 'none', unset: 'chain', ui: { category: 'input' } }, diffuseTex: { type: 'surface', default: 'none', unset: 'chain', ui: { category: 'input' } } }]
+  ]
+  const snapshots = new Map()
+  for (const [effectId, paramAliases, surfaceGlobals] of v2Ids) {
+    const [namespace, name] = effectId.split('/')
+    const program = effectId === 'render/pointsEmit' ? 'init' : 'agent'
+    const inputs = { xyzTex: 'global_xyz', inputTex: 'inputTex' }
+    for (const key of Object.keys(surfaceGlobals)) inputs[key] = key
+    const instance = {
+      format: 'noisemaker-portable-effect',
+      version: 2,
+      globals: { stateSize: { type: 'int', default: 256 }, ...surfaceGlobals },
+      ...(paramAliases ? { paramAliases } : {}),
+      passes: {
+        [program]: { program, inputs },
+        passthrough: { program: 'passthrough', inputs: { inputTex: 'inputTex' } }
+      }
+    }
+    snapshots.set(effectId, structuredClone(instance))
+    loaded.set(effectId, { namespace, name, instance })
+  }
+  const reregistered = []
+  const renderer = {
+    _loadedEffects: loaded,
+    registerEffectWithRuntime (effect) { reregistered.push(effect) }
+  }
+  const patched = patchParticleInputs(renderer)
+  assert.deepEqual(patched, [])
+  assert.deepEqual(reregistered, [])
+  for (const [effectId, expected] of snapshots) {
+    assert.deepEqual(loaded.get(effectId).instance, expected, `${effectId}: Portable v2 definition must stay untouched`)
+  }
+})

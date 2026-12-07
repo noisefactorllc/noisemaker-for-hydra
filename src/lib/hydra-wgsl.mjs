@@ -41,11 +41,24 @@ const LEADING_ARGS = {
 const WGSL_SCALARS = {
   f32: 'f32',
   float: 'f32',
+  int: 'i32',
   i32: 'i32',
+  uint: 'u32',
+  u32: 'u32',
+  bool: 'u32',
   vec2: 'vec2<f32>',
   vec3: 'vec3<f32>',
-  vec4: 'vec4<f32>'
+  vec4: 'vec4<f32>',
+  ivec2: 'vec2<i32>',
+  ivec3: 'vec3<i32>',
+  ivec4: 'vec4<i32>',
+  uvec2: 'vec2<u32>',
+  uvec3: 'vec3<u32>',
+  uvec4: 'vec4<u32>'
 }
+
+const GLSL_TYPE_PATTERN = 'vec[234]|ivec[234]|uvec[234]|float|int|uint|bool'
+const SCALAR_TYPES = new Set(['float', 'f32', 'int', 'i32', 'uint', 'u32', 'bool'])
 
 const SWIZZLE_DIMS = { x: 0, y: 1, z: 2, w: 3, r: 0, g: 1, b: 2, a: 3 }
 
@@ -85,18 +98,20 @@ function splitTopLevel (src, sep = ',') {
 // program); declarations in the fragment itself shadow them.
 function scanTypes (src, seeds) {
   const types = new Map(seeds)
-  const asType = g => (g === 'float' ? 'float' : g)
-  for (const m of src.matchAll(/\b(?:const\s+)?(?:vec([234])|float)\s+([\w]+)\s*(=|;)/g)) {
-    types.set(m[2], m[1] ? `vec${m[1]}` : 'float')
+  const declRe = new RegExp(`\\b(?:const\\s+)?(${GLSL_TYPE_PATTERN})\\s+([\\w]+)\\s*(=|;)`, 'g')
+  for (const m of src.matchAll(declRe)) {
+    types.set(m[2], m[1])
   }
-  for (const m of src.matchAll(/\b(?:vec[234]|float)\s+[\w]+\s*\(([^)]*)\)\s*\{/g)) {
+  const fnRe = new RegExp(`\\b(?:${GLSL_TYPE_PATTERN})\\s+[\\w]+\\s*\\(([^)]*)\\)\\s*\\{`, 'g')
+  const paramRe = new RegExp(`^(${GLSL_TYPE_PATTERN})\\s+([\\w]+)\\s*$`)
+  for (const m of src.matchAll(fnRe)) {
     for (const arg of splitTopLevel(m[1])) {
-      const p = arg.match(/^(vec[234]|float)\s+([\w]+)\s*$/)
-      if (p) types.set(p[2], asType(p[1]))
+      const p = arg.match(paramRe)
+      if (p) types.set(p[2], p[1])
     }
   }
-  for (const m of src.matchAll(/for\s*\(\s*int\s+([\w]+)/g)) {
-    types.set(m[1], 'i32')
+  for (const m of src.matchAll(/for\s*\(\s*(int|uint)\s+([\w]+)/g)) {
+    types.set(m[2], m[1] === 'uint' ? 'u32' : 'i32')
   }
   return types
 }
@@ -132,8 +147,15 @@ export function glslToWgsl (glsl, { indent = '', seedTypes = [] } = {}) {
   src = src.replace(/\bvec2\s*\(/g, 'vec2<f32>(')
   src = src.replace(/\bvec3\s*\(/g, 'vec3<f32>(')
   src = src.replace(/\bvec4\s*\(/g, 'vec4<f32>(')
+  src = src.replace(/\bivec2\s*\(/g, 'vec2<i32>(')
+  src = src.replace(/\bivec3\s*\(/g, 'vec3<i32>(')
+  src = src.replace(/\bivec4\s*\(/g, 'vec4<i32>(')
+  src = src.replace(/\buvec2\s*\(/g, 'vec2<u32>(')
+  src = src.replace(/\buvec3\s*\(/g, 'vec3<u32>(')
+  src = src.replace(/\buvec4\s*\(/g, 'vec4<u32>(')
   src = src.replace(/\bfloat\s*\(/g, 'f32(')
   src = src.replace(/\bint\s*\(/g, 'i32(')
+  src = src.replace(/\buint\s*\(/g, 'u32(')
   // texture2D(name, expr) / texture(name, expr) -> textureSample(name, samp, expr)
   // with a y-flip: a WGSL texture fetch at v reads the row a GLSL fetch reads
   // at 1 - v (the backend texture row orders are mirrored), and effect bodies
@@ -152,26 +174,29 @@ export function glslToWgsl (glsl, { indent = '', seedTypes = [] } = {}) {
 
   // --- function signatures ------------------------------------------------
   const wgslType = g => WGSL_SCALARS[g] || g
-  src = src.replace(/\b(vec[234]|float)\s+(_?[\w]+)\s*\(([^)]*)\)\s*\{/g, (m0, ret, name, args) => {
+  const fnSigRe = new RegExp(`\\b(${GLSL_TYPE_PATTERN})\\s+(_?[\\w]+)\\s*\\(([^)]*)\\)\\s*\\{`, 'g')
+  const fnParamRe = new RegExp(`^(${GLSL_TYPE_PATTERN})\\s+([\\w]+)\\s*$`)
+  src = src.replace(fnSigRe, (m0, ret, name, args) => {
     const converted = splitTopLevel(args).map(a => {
-      const am = a.match(/^(vec[234]|float)\s+([\w]+)\s*$/)
+      const am = a.match(fnParamRe)
       if (!am) throw new Error(`hydra-wgsl: unsupported parameter '${a.trim()}'`)
       return `${am[2]}: ${wgslType(am[1])}`
     }).join(', ')
     return `fn ${name}(${converted}) -> ${wgslType(ret)} {`
   })
 
-  // --- for loops with int counters ---------------------------------------
-  src = src.replace(/for\s*\(\s*int\s+(\w+)\s*=\s*([^;]+);\s*([^;]+);\s*(\w+)\s*\+\+\s*\)/g,
+  // --- for loops with int/uint counters ----------------------------------
+  src = src.replace(/for\s*\(\s*(?:int|uint)\s+(\w+)\s*=\s*([^;]+);\s*([^;]+);\s*(\w+)\s*\+\+\s*\)/g,
     'for (var $1 = $2; $3; $1++)')
 
   // --- declarations -------------------------------------------------------
-  // `const vecN NAME = expr;` -> `let NAME = expr;` (immutable in WGSL)
-  src = src.replace(/\bconst\s+vec[234]\s+([\w]+)\s*=/g, 'let $1 =')
-  // `vecN NAME = expr;` / `float NAME = expr;` -> `var NAME = expr;`
-  src = src.replace(/\b(?:vec[234]|float)\s+([\w]+)\s*=\s*/g, 'var $1 = ')
-  // `vecN NAME;` -> `var NAME: vecN<f32>;`
-  src = src.replace(/\bvec([234])\s+([\w]+)\s*;/g, (m0, n, name) => `var ${name}: vec${n}<f32>;`)
+  // `const <type> NAME = expr;` -> `let NAME = expr;` (immutable in WGSL)
+  src = src.replace(new RegExp(`\\bconst\\s+(?:${GLSL_TYPE_PATTERN})\\s+([\\w]+)\\s*=`, 'g'), 'let $1 =')
+  // `<type> NAME = expr;` -> `var NAME = expr;`
+  src = src.replace(new RegExp(`\\b(?:${GLSL_TYPE_PATTERN})\\s+([\\w]+)\\s*=\\s*`, 'g'), 'var $1 = ')
+  // `<type> NAME;` -> `var NAME: <wgsl>;`
+  src = src.replace(new RegExp(`\\b(${GLSL_TYPE_PATTERN})\\s+([\\w]+)\\s*;`, 'g'),
+    (m0, t, name) => `var ${name}: ${wgslType(t)};`)
 
   // --- mod() helpers -------------------------------------------------------
   src = renameModCalls(src, types)
@@ -189,12 +214,15 @@ export function glslToWgsl (glsl, { indent = '', seedTypes = [] } = {}) {
     src = src.replace(/([A-Za-z_]\w*)\.([xyzwrgba]+)(?![\w])/g, (m0, ident, swz) => {
       if (!types.has(ident)) return m0
       const base = types.get(ident)
-      if (base === 'float' || base === 'i32' || base === 'f32') return m0
-      const baseDim = Number(base.slice(3))
+      if (SCALAR_TYPES.has(base)) return m0
+      const vecMatch = /^(i|u)?vec([234])$/.exec(base)
+      if (!vecMatch) return m0
+      const elem = vecMatch[1] === 'i' ? 'i32' : (vecMatch[1] === 'u' ? 'u32' : 'f32')
+      const baseDim = Number(vecMatch[2])
       const comps = analyzeSwizzle(swz, baseDim)
       if (comps === 'ok' || comps === null) return m0
       changed = true
-      return `vec${comps.length}<f32>(${comps.map(c => `${ident}.${c}`).join(', ')})`
+      return `vec${comps.length}<${elem}>(${comps.map(c => `${ident}.${c}`).join(', ')})`
     })
   }
 
@@ -204,7 +232,7 @@ export function glslToWgsl (glsl, { indent = '', seedTypes = [] } = {}) {
   // type map. (Corpus case: `step(0.0, c)`.)
   src = src.replace(/\bstep\(\s*([-.\d]+)\s*,\s*([A-Za-z_]\w*)\s*\)/g, (m0, lit, id) => {
     const t = types.get(id)
-    if (!t || t === 'float' || t === 'f32' || t === 'i32') return m0
+    if (!t || SCALAR_TYPES.has(t) || !/^vec[234]$/.test(t)) return m0
     return `step(${t}<f32>(${lit}), ${id})`
   })
 
@@ -292,7 +320,7 @@ function typeOfExpr (expr, types) {
   const id = cur.match(/^([A-Za-z_]\w*)$/)
   if (id) {
     const t = types.get(id[1])
-    return t === 'float' || t === 'i32' ? 'f32' : t
+    return SCALAR_TYPES.has(t) ? 'f32' : t
   }
   // general expression: promote to the widest vector type of its identifiers
   // and vecN constructors
@@ -302,7 +330,7 @@ function typeOfExpr (expr, types) {
   }
   for (const m of cur.matchAll(/([A-Za-z_]\w*)(?:\.([xyzwrgba]+))?/g)) {
     const t = types.get(m[1])
-    if (!t || t === 'i32' || t === 'float') {
+    if (!t || SCALAR_TYPES.has(t) || !/^vec[234]$/.test(t)) {
       if (m[2] && m[2].length > 1) best = widest(best, `vec${m[2].length}`)
       continue
     }
@@ -313,7 +341,7 @@ function typeOfExpr (expr, types) {
 }
 
 function widest (a, b) {
-  const rank = t => t === 'f32' ? 0 : Number(t.slice(3))
+  const rank = t => (t && /^vec([234])$/.test(t)) ? Number(t.slice(3)) : 0
   if (a === undefined) return b
   return rank(a) >= rank(b) ? a : b
 }
@@ -626,7 +654,7 @@ export function convertHydraGlslProgramToWgsl (program) {
   for (const m of header.matchAll(/\buniform\s+sampler2D\s+([\w]+)\s*;/g)) {
     samplers.push(m[1])
   }
-  for (const m of header.matchAll(/\buniform\s+(vec[234]|float)\s+([\w]+)\s*;/g)) {
+  for (const m of header.matchAll(new RegExp(`\\buniform\\s+(${GLSL_TYPE_PATTERN})\\s+([\\w]+)\\s*;`, 'g'))) {
     uniforms.push({ name: m[2], type: m[1] })
   }
 
@@ -640,10 +668,12 @@ export function convertHydraGlslProgramToWgsl (program) {
   // fragment but declared outside it; seed the per-block type maps with them
   // so mod() helper selection and swizzle legality see their vector widths.
   const seedTypes = uniforms.map(u => [u.name, u.type])
+  const sigMatchRe = new RegExp(`(?:^|\\n)\\s*(?:${GLSL_TYPE_PATTERN})\\s+[\\w]+\\s*\\(([^)]*)\\)\\s*\\{`, 'g')
+  const paramMatchRe = new RegExp(`^(${GLSL_TYPE_PATTERN})\\s+([\\w]+)\\s*$`)
   const converted = fnBlocks.map(block => {
-    const signatureRe = [...block.matchAll(/(?:^|\n)\s*(?:vec[234]|float)\s+[\w]+\s*\(([^)]*)\)\s*\{/g)]
+    const signatureRe = [...block.matchAll(sigMatchRe)]
       .flatMap(pm => splitTopLevel(pm[1]))
-      .map(a => a.match(/^(vec[234]|float)\s+([\w]+)\s*$/))
+      .map(a => a.match(paramMatchRe))
       .filter(Boolean)
     let out = glslToWgsl(block, { indent: '', seedTypes })
     return applyImmutableParams(out, block, signatureRe)
