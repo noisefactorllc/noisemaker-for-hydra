@@ -18,13 +18,16 @@ import {
   loadEffectDefinition
 } from '../scripts/generate-parity-cases.mjs'
 
-test('assertSupportedPortableDefinition accepts Portable v1/v2 and refuses unsupported format or version', () => {
+test('assertSupportedPortableDefinition accepts Portable v2 and legacy definitions and refuses unsupported format or version', () => {
   assert.equal(SUPPORTED_PORTABLE_FORMAT, 'noisemaker-portable-effect')
-  assert.deepEqual(SUPPORTED_PORTABLE_VERSIONS, [1, 2])
-  assert.doesNotThrow(() => assertSupportedPortableDefinition({ format: 'noisemaker-portable-effect', version: 1 }, 'synth/noise'))
+  assert.deepEqual(SUPPORTED_PORTABLE_VERSIONS, [2])
   assert.doesNotThrow(() => assertSupportedPortableDefinition({ format: 'noisemaker-portable-effect', version: 2 }, 'synth/noise'))
-  // Legacy definition.js instances without a portable format marker are allowed.
-  assert.doesNotThrow(() => assertSupportedPortableDefinition({ name: 'Noise', globals: {} }, 'synth/noise'))
+  // Legacy definition.js instances without a portable format marker are allowed even with version metadata.
+  assert.doesNotThrow(() => assertSupportedPortableDefinition({ name: 'Noise', globals: {}, version: 1 }, 'synth/noise'))
+  assert.throws(
+    () => assertSupportedPortableDefinition({ format: 'noisemaker-portable-effect', version: 1 }, 'synth/legacyMarked'),
+    /unsupported portable format version/i
+  )
 
   assert.throws(
     () => assertSupportedPortableDefinition({ format: 'noisemaker-portable-effect', version: 3 }, 'synth/future'),
@@ -102,7 +105,7 @@ test('generate-parity-cases helpers load definition.json-only Portable v2 effect
       loopLevel: 'exact',
       globals: {
         seed: { type: 'int', default: 1, min: 0, max: 100 },
-        tex: { type: 'surface', default: 'none', unset: 'transparent', ui: { category: 'input' } }
+        tex: { type: 'surface', default: 'none', unset: 'black', ui: { category: 'input' } }
       },
       passes: {
         main: { program: 'main', inputs: { inputTex: 'inputTex' }, outputs: { fragColor: 'outputTex' } }

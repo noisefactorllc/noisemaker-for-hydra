@@ -1,11 +1,11 @@
 export const SUPPORTED_PORTABLE_FORMAT = 'noisemaker-portable-effect'
-export const SUPPORTED_PORTABLE_VERSIONS = Object.freeze([1, 2])
+export const SUPPORTED_PORTABLE_VERSIONS = Object.freeze([2])
 
 export function assertSupportedPortableDefinition (def, id = '<effect>') {
   if (!def || typeof def !== 'object') {
     throw new Error(`${id}: effect definition must be an object`)
   }
-  if (def.format === undefined && def.version === undefined) {
+  if (def.format === undefined) {
     return def
   }
   if (def.format !== SUPPORTED_PORTABLE_FORMAT) {

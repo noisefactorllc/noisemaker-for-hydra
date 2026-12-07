@@ -45,7 +45,6 @@ const WGSL_SCALARS = {
   i32: 'i32',
   uint: 'u32',
   u32: 'u32',
-  bool: 'u32',
   vec2: 'vec2<f32>',
   vec3: 'vec3<f32>',
   vec4: 'vec4<f32>',
@@ -57,8 +56,8 @@ const WGSL_SCALARS = {
   uvec4: 'vec4<u32>'
 }
 
-const GLSL_TYPE_PATTERN = 'vec[234]|ivec[234]|uvec[234]|float|int|uint|bool'
-const SCALAR_TYPES = new Set(['float', 'f32', 'int', 'i32', 'uint', 'u32', 'bool'])
+const GLSL_TYPE_PATTERN = 'vec[234]|ivec[234]|uvec[234]|float|int|uint'
+const SCALAR_TYPES = new Set(['float', 'f32', 'int', 'i32', 'uint', 'u32'])
 
 const SWIZZLE_DIMS = { x: 0, y: 1, z: 2, w: 3, r: 0, g: 1, b: 2, a: 3 }
 
