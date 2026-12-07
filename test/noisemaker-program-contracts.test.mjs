@@ -52,6 +52,10 @@ test('parseShadersPragma recognizes all three 1.x pragma precisions and returns 
     assert.equal(parsed.version, expected.version)
     assert.equal(parsed.precision, expected.precision)
   }
+  assert.equal(parseShadersPragma('search synth\nshaders 1.0.353;\nnoise().write(o0)\nrender(o0)')?.version, '1.0.353')
+  assert.equal(parseShadersPragma('shaders 1\nsearch synth\nnoise().write(o0)\nrender(o0)'), null)
+  assert.equal(parseShadersPragma('search synth\nshaders 2\nnoise().write(o0)\nrender(o0)'), null)
+  assert.equal(parseShadersPragma('search synth\nnoise().write(o0)\nshaders 1\nrender(o0)'), null)
   assert.equal(parseShadersPragma('search synth\nnoise().write(o0)\nrender(o0)'), null)
 })
 

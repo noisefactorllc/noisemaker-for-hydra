@@ -20,18 +20,31 @@ export function assertSupportedPortableDefinition (def, id = '<effect>') {
   return def
 }
 
+export const SHADERS_PRAGMA_PATTERN = /^1(?:\.(?:0|[1-9][0-9]*)){0,2}$/
+
 export function parseShadersPragma (source) {
   if (typeof source !== 'string') return null
-  const lines = source.split(/\r?\n/)
+  const lines = source.replace(/\/\*[\s\S]*?\*\//g, '').split(/\r?\n/)
+  let sawSearch = false
   for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trim()
-    if (!trimmed || trimmed.startsWith('//')) continue
-    const match = trimmed.match(/^shaders\s+(\d+(?:\.\d+){0,2})\s*$/)
-    if (!match) continue
-    const version = match[1]
-    const parts = version.split('.')
-    const precision = parts.length === 1 ? 'major' : (parts.length === 2 ? 'minor' : 'patch')
-    return { line: i + 1, version, precision }
+    const trimmed = lines[i].replace(/\/\/.*$/, '').trim()
+    if (!trimmed) continue
+    if (!sawSearch) {
+      if (/^search\b/.test(trimmed)) {
+        sawSearch = true
+        continue
+      }
+      return null
+    }
+    if (/^(?:seed|gamut|camera|migration)\b/.test(trimmed)) continue
+    const match = trimmed.match(/^shaders\s+(\S+?);*$/)
+    if (match && SHADERS_PRAGMA_PATTERN.test(match[1])) {
+      const version = match[1]
+      const parts = version.split('.')
+      const precision = parts.length === 1 ? 'major' : (parts.length === 2 ? 'minor' : 'patch')
+      return { line: i + 1, version, precision }
+    }
+    return null
   }
   return null
 }
