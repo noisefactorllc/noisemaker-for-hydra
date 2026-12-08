@@ -41,6 +41,52 @@ test('assertSupportedPortableDefinition accepts Portable v2 and legacy definitio
     () => assertSupportedPortableDefinition({ format: 'unknown-effect-format', version: 2 }, 'synth/bad'),
     /unsupported portable format/i
   )
+
+  // Authoritative tiling-spec and loopLevel validation.
+  assert.doesNotThrow(() => assertSupportedPortableDefinition({
+    format: 'noisemaker-portable-effect',
+    version: 2,
+    tiling: 'overlap',
+    samplingRadius: {
+      max: [
+        { px: 4, renderScale: true },
+        { param: 'radius', scale: 1.5, add: 1, min: 0, max: 16, abs: true, renderScale: true }
+      ]
+    },
+    loopLevel: 'noise',
+    globals: { radius: { type: 'float', default: 2 } }
+  }, 'user/okOverlap'))
+  assert.doesNotThrow(() => assertSupportedPortableDefinition({
+    format: 'noisemaker-portable-effect',
+    version: 2,
+    tiling: 'none',
+    tilingReason: 'reads frame history',
+    loopLevel: 'exact'
+  }, 'user/okNone'))
+
+  for (const [label, extra] of [
+    ['invalid tiling', { tiling: 'seamless' }],
+    ['overlap missing samplingRadius', { tiling: 'overlap' }],
+    ['overlap with tilingReason', { tiling: 'overlap', samplingRadius: 1, tilingReason: 'nope' }],
+    ['overlap negative radius', { tiling: 'overlap', samplingRadius: -1 }],
+    ['overlap empty radius object', { tiling: 'overlap', samplingRadius: {} }],
+    ['overlap mixed px/param', { tiling: 'overlap', globals: { r: { type: 'float' } }, samplingRadius: { px: 2, param: 'r' } }],
+    ['overlap unknown param', { tiling: 'overlap', globals: { r: { type: 'float' } }, samplingRadius: { param: 'missing' } }],
+    ['overlap min > max', { tiling: 'overlap', globals: { r: { type: 'float' } }, samplingRadius: { param: 'r', min: 5, max: 2 } }],
+    ['overlap empty max array', { tiling: 'overlap', samplingRadius: { max: [] } }],
+    ['exact non-zero radius', { tiling: 'exact', samplingRadius: 2 }],
+    ['exact with tilingReason', { tiling: 'exact', tilingReason: 'nope' }],
+    ['none missing tilingReason', { tiling: 'none' }],
+    ['none with samplingRadius', { tiling: 'none', tilingReason: 'stateful', samplingRadius: 1 }],
+    ['samplingRadius without tiling', { samplingRadius: 1 }],
+    ['invalid loopLevel', { loopLevel: 'frame' }]
+  ]) {
+    assert.throws(
+      () => assertSupportedPortableDefinition({ format: 'noisemaker-portable-effect', version: 2, ...extra }, `user/${label}`),
+      Error,
+      `expected refusal for ${label}`
+    )
+  }
 })
 
 test('parseShadersPragma recognizes all three 1.x pragma precisions and returns null otherwise', () => {
