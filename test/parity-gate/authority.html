@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
   Rendered-parity gate: AUTHORITY side.
-  Raw published Noisemaker engine (pinned immutable 1.5.3 CDN identity,
-  release tag v1.5.3 from upstream 24250c8c69610017b1413ccb9dc29a627663a790),
+  Raw published Noisemaker engine (pinned immutable 2.0.0-pre.22 CDN identity,
+  release tag v2.0.0-pre.22 from upstream 74aae7c5dd3a641a74131651a82104897d57e2dc),
   default CanvasRenderer wiring only. No companion, no fork runtime code.
   Receives per-case render requests from the parent gate page and returns
   RGBA8 readbacks of the o0 surface.
@@ -33,7 +33,7 @@ window.__shaderLogs = []
 })()
 </script>
 <script type="module">
-const CDN = 'https://shaders.noisedeck.app/1.5.3'
+const CDN = 'https://shaders.noisedeck.app/2.0.0-pre.22'
 const pre = document.getElementById('out')
 const engine = await import(`${CDN}/noisemaker-shaders-core.esm.min.js`)
 const canvas = document.createElement('canvas')

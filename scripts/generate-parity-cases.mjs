@@ -6,8 +6,8 @@
  * Usage: node scripts/generate-parity-cases.mjs /path/to/noisemaker-checkout
  *
  * The upstream checkout must be at commit
- * 24250c8c69610017b1413ccb9dc29a627663a790 (published authority 1.5.3,
- * release tag v1.5.3). Writes test/fixtures/parity-cases.json.
+ * 74aae7c5dd3a641a74131651a82104897d57e2dc (published authority 2.0.0-pre.22,
+ * release tag v2.0.0-pre.22). Writes test/fixtures/parity-cases.json.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -37,20 +37,18 @@ export async function loadEffectDefinition (checkout, id) {
   return assertSupportedPortableDefinition(def, id)
 }
 
-const UPSTREAM_COMMIT = '24250c8c69610017b1413ccb9dc29a627663a790'
+const UPSTREAM_COMMIT = '74aae7c5dd3a641a74131651a82104897d57e2dc'
 const AUTHORITIES = {
   upstreamCommit: UPSTREAM_COMMIT,
-  engineBundle: 'https://shaders.noisedeck.app/1.5.3/noisemaker-shaders-core.esm.min.js',
+  engineBundle: 'https://shaders.noisedeck.app/2.0.0-pre.22/noisemaker-shaders-core.esm.min.js',
   // Pinned published identities (sha256 recorded when the matrix was re-minted
-  // at upstream 24250c8c; the gate verifies these before executing any case).
-  // The effect-catalog manifest bytes are unchanged since 1.0.182 (same
-  // manifest sha256), so the minted case set is unchanged.
-  engineBundleSha256: '5b8b27b7a50dbc7e2502934dc0421959cdb385c60499d57fda924e3e70b8a70f',
-  manifest: 'https://shaders.noisedeck.app/1.5.3/effects/manifest.json',
-  manifestSha256: '05c4d7b7744837ae90a3bb4c89e5403ff09448a74d9d7e824abb3d719ad3314e',
+  // at upstream 74aae7c5; the gate verifies these before executing any case).
+  engineBundleSha256: '2cdae04b82a7201d2ec96acfdf4daabea544a346e5da5d6b797a2c287680dd77',
+  manifest: 'https://shaders.noisedeck.app/2.0.0-pre.22/effects/manifest.json',
+  manifestSha256: '62283e722b4d914b2b66701b737f728eea37555003403bce8d1c636237419f5e',
   rollingCore: 'https://shaders.noisedeck.app/1/noisemaker-shaders-core.esm.min.js',
   companion: '/_engine/hydra-synth.js',
-  companionSha256: 'b5c077e19a8b0dc70e4baf667ad65594c165d6b3c9e21808cc8f554096ae42a5'
+  companionSha256: '02da02e3f1152ee13308c78926b5878114464daa8715e5395582f5866364d7e4'
 }
 
 // Deterministic varied value for a global. Choice-valued globals pick the

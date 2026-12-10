@@ -3,7 +3,7 @@ import { patchParticleInputs } from './noisemaker-particle-inputs.mjs'
 import { patchContextLossGuards } from './noisemaker-context-loss.mjs'
 import { patchDeviceLossWatch } from './noisemaker-device-loss.mjs'
 
-export const DEFAULT_NOISEMAKER_CDN = 'https://shaders.noisedeck.app/1'
+export const DEFAULT_NOISEMAKER_CDN = 'https://shaders.noisedeck.app/2.0.0-pre.22'
 
 export async function createNoisemakerRuntime({
   canvas,

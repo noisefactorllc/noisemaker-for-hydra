@@ -4,9 +4,9 @@
  *
  * Serves the repository with a zero-extra-thread static file server, then
  * drives headless Chromium over the DevTools protocol through
- * test/fixtures/parity-cases.json (210 pinned authority effect IDs):
+ * test/fixtures/parity-cases.json (203 pinned authority effect IDs):
  *   - the authority side: test/parity-gate/authority.html renders each case
- * with the raw published Noisemaker engine (pinned immutable 1.5.3 CDN
+ * with the raw published Noisemaker engine (pinned immutable 2.0.0-pre.22 CDN
  *     bundle, default CanvasRenderer wiring), and
  *   - the port side: test/parity-gate/port.html renders the same programs
  *     through the tracked companion bundle plus the fork's
@@ -296,7 +296,7 @@ async function runSlice (sliceStart, limit, attempt, log) {
     `--remote-debugging-port=${cdpPort}`,
     `--user-data-dir=${join(OUTDIR, `chrome-profile-${sliceStart}`)}`,
     // Shared persistent HTTP cache across slice launches: the authority page
-    // pulls the pinned CDN bundle plus 210 effect bundles on every fresh
+    // pulls the pinned CDN bundle plus 203 effect bundles on every fresh
     // chromium; without a warm cache each launch re-downloads them.
     `--disk-cache-dir=${join(OUTDIR, 'chrome-http-cache')}`,
     '--disk-cache-size=524288000',

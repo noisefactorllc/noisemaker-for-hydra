@@ -8,22 +8,22 @@ import { readFileSync, existsSync } from 'node:fs'
 const fixturePath = 'test/fixtures/parity-cases.json'
 const fixture = JSON.parse(readFileSync(fixturePath, 'utf8'))
 
-test('parity case matrix covers the full 210-ID authority manifest', () => {
-  assert.equal(fixture.generatedFrom.manifest, 210)
-  assert.equal(fixture.generatedFrom.cases, 210)
+test('parity case matrix covers the full 203-ID authority manifest', () => {
+  assert.equal(fixture.generatedFrom.manifest, 203)
+  assert.equal(fixture.generatedFrom.cases, 203)
   assert.deepEqual(fixture.generatedFrom.skipped, [])
-  assert.equal(fixture.cases.length, 210)
+  assert.equal(fixture.cases.length, 203)
   const ids = new Set(fixture.cases.map(c => c.id))
-  assert.equal(ids.size, 210)
+  assert.equal(ids.size, 203)
 })
 
 test('parity case matrix pins authority identities', () => {
   const a = fixture.authorities
-  assert.equal(a.upstreamCommit, '24250c8c69610017b1413ccb9dc29a627663a790')
+  assert.equal(a.upstreamCommit, '74aae7c5dd3a641a74131651a82104897d57e2dc')
   assert.match(a.engineBundleSha256, /^[0-9a-f]{64}$/)
   assert.match(a.manifestSha256, /^[0-9a-f]{64}$/)
   assert.match(a.companionSha256, /^[0-9a-f]{64}$/)
-  assert.ok(a.engineBundle.includes('/1.5.3/'))
+  assert.ok(a.engineBundle.includes('/2.0.0-pre.22/'))
 })
 
 test('every parity case defines deterministic programs for all frames', () => {

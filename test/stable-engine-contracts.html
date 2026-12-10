@@ -34,10 +34,10 @@ try {
     return Array.from(frame.data)
   }
 
-  const warning = compile('search synth, filter\nnoise().invert(1, 9, 9).write(o0)')
-  const diagnostic = warning.diagnostics.find(d => d.code === 'S009')
-  assert(diagnostic?.severity === 'warning', 'excess positionals must produce S009 warning')
-  assert(steps(warning).find(s => s.op === 'filter.invert').args.mode === 1, 'filled positional slot changed')
+  const excess = engine.compile('search synth, filter\nnoise().invert(1, 9, 9).write(o0)')
+  const diagnostic = excess.diagnostics.find(d => d.code === 'S009')
+  assert(diagnostic?.severity === 'error', 'excess positionals must produce S009 error')
+  assert(steps(excess).find(s => s.op === 'filter.invert').args.mode === 1, 'filled positional slot changed')
 
   const bound = compile('search hydra\nlet t = solid(#804020)\nt(g: 0.25).write(o0)')
   const tint = steps(bound).find(s => s.op === 'hydra.solid').args
@@ -64,13 +64,13 @@ try {
     const original = compile(`search synth, filter, mixer\nlet layer = blendMode(${keyword})\nnoise().layer().write(o0)\nrender(o0)`)
     const text = engine.unparse(original)
     const again = compile(text)
-    const semantic = value => JSON.stringify(value, (key, item) => key === 'loc' || key === 'rawKwargs' ? undefined : item)
+    const semantic = value => JSON.stringify(value, (key, item) => key === 'loc' || key === 'rawKwargs' || key === 'occurrence' || key === 'keyName' ? undefined : item)
     assert(semantic(again.vars[0].expr) === semantic(original.vars[0].expr), 'let expression changed when saved')
     assert(semantic(again.plans) === semantic(original.plans), 'saved let changed compiled plans')
   }
 
   const bad = engine.compile('search synth, mixer, filter\nnoise().write(o1)\nnoise().blendMode(tex: read(o1).invert()).write(o0)')
-  const readError = bad.diagnostics.find(d => d.severity === 'error' && /tex/.test(d.message))
+  const readError = bad.diagnostics.find(d => d.severity === 'error' && /blendTex/.test(d.message))
   assert(readError?.location?.line === 3 && readError.location.column > 0, 'read-chain argument must report a located diagnostic')
 
   await renderer.compile('search synth\nnoise().write(o0)\nrender(o0)')
