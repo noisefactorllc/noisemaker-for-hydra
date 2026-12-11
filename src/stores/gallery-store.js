@@ -42,7 +42,8 @@ export default function galleryStore(state, emitter) {
         const editorText = editor.getValue()
         emitter.emit('repl: eval', editorText, (code, error) => {
             if (!error) {
-                sketches.shareSketch(editorText, state.hydra, '')
+                state.shareConfirm = { code: editorText }
+                emitter.emit('render')
               } else {
                 console.warn(error)
               }
@@ -51,6 +52,18 @@ export default function galleryStore(state, emitter) {
         //   //  console.log('evaluated', code, error)
          
         // })
+      })
+
+      emitter.on('gallery: share confirm', function (name) {
+        if (!state.shareConfirm) return
+        sketches.shareSketch(state.shareConfirm.code, state.hydra, name || '')
+        state.shareConfirm = null
+        emitter.emit('render')
+      })
+
+      emitter.on('gallery: share cancel', function () {
+        state.shareConfirm = null
+        emitter.emit('render')
       })
 
       emitter.on('gallery:showExample', () => {
