@@ -42,9 +42,7 @@ export default function galleryStore(state, emitter) {
         const editorText = editor.getValue()
         emitter.emit('repl: eval', editorText, (code, error) => {
             if (!error) {
-                showConfirmation((name) => {
-                  sketches.shareSketch(editorText, state.hydra, name)
-                }, () => { })
+                sketches.shareSketch(editorText, state.hydra, '')
               } else {
                 console.warn(error)
               }
@@ -63,28 +61,4 @@ export default function galleryStore(state, emitter) {
         editor.setValue(sketches.code)
        // repl.eval(editor.getValue())
       })
-}
-
-function showConfirmation(successCallback, terminateCallback) {
-  var c = prompt(`
-
-HYDRA SKETCH GALLERY
-///////////////////////////////////////
-
-🎨 Add your sketch to the gallery of hydra sketches at https://botsin.space/@hydra. 
-
-✍️ Type your name, mastodon handle, or a short description below, and then press 'OK' to share.
-
-‼️ Make sure you are ready to share - there is no undo button!
-
-💖 Thank you for sharing! You are also warmly invited to join the the live coding server on the fediverse at https://social.toplap.org/.
-` 
-, '')
-
-  //  console.log('confirm value', c)
-  if (c !== null) {
-    successCallback(c)
-  } else {
-    terminateCallback()
-  }
 }
