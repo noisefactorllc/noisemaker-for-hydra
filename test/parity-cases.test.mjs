@@ -19,11 +19,11 @@ test('parity case matrix covers the full 210-ID authority manifest', () => {
 
 test('parity case matrix pins authority identities', () => {
   const a = fixture.authorities
-  assert.equal(a.upstreamCommit, '0c96a71abdf2808309865741390d8dec71b87ba4')
+  assert.equal(a.upstreamCommit, '70f83c893c80ce800b952e168acddff8469688fe')
   assert.match(a.engineBundleSha256, /^[0-9a-f]{64}$/)
   assert.match(a.manifestSha256, /^[0-9a-f]{64}$/)
   assert.match(a.companionSha256, /^[0-9a-f]{64}$/)
-  assert.ok(a.engineBundle.includes('/1.5.46/'))
+  assert.ok(a.engineBundle.includes('/1.5.55/'))
 })
 
 test('every parity case defines deterministic programs for all frames', () => {
