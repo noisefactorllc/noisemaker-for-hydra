@@ -53,11 +53,12 @@ renderer.stop()
 // without changing any wiring.
 window.__authorityRenderer = renderer
 
-function currentSize () { return { width: canvas.width, height: canvas.height } }
-
 async function runProgram (spec) {
   const { width, height } = spec.size
-  if (canvas.width !== width || canvas.height !== height) renderer.resize(width, height)
+  // The renderer resizes its pipeline independently of the canvas element.
+  if (renderer.pipeline?.width !== width || renderer.pipeline?.height !== height) {
+    renderer.resize(width, height)
+  }
   await renderer.compile(spec.source)
   const frames = []
   for (const t of spec.times) {
@@ -69,8 +70,8 @@ async function runProgram (spec) {
     const px = await pipeline.backend.readPixels(surface.read)
     frames.push({
       key: spec.key, t,
-      width: px.width ?? width, height: px.height ?? height,
-      data: Array.from(px.data ?? px)
+      width: px.width, height: px.height,
+      data: Array.from(px.data)
     })
   }
   return frames

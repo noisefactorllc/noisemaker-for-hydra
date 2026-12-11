@@ -43,6 +43,7 @@ import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 
 import { sliceCacheReusable } from './parity-gate-cache.mjs'
+import { compareFrames } from './parity-gate-frames.mjs'
 import { selectCases } from './parity-summary'
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -91,8 +92,8 @@ const TOTAL = requestedCaseIds.length || SHARD_INDEX !== null
   ? selectedCases.length
   : Number(process.env.GATE_TOTAL || selectedCases.length)
 const pinned = fixture.authorities
-const S32 = { width: 32, height: 24 }
-const S18 = { width: 24, height: 18 }
+const { sizeA: S32, sizeC: S18 } = fixture.frames
+const captureSizes = { AB: S32, C: S18 }
 const GL_BACKEND = process.env.GATE_GL_BACKEND || 'swiftshader'
 const EXTRA_ARGS = (process.env.GATE_CHROME_EXTRA_ARGS || '').split(' ').filter(Boolean)
 
@@ -167,29 +168,6 @@ async function checkIdentity () {
   )
   const identityOk = ['engineBundle', 'manifest', 'companion'].every(n => identity[n] && identity[n].matchesPinned)
   return { identity, identityOk }
-}
-
-// Per-frame comparison in the driver: exact equality first, the legacy +-2
-// numerical contract reported separately.
-function compare (a, p) {
-  if (a.width !== p.width || a.height !== p.height) {
-    return { status: 'FAIL', reason: `size mismatch authority ${a.width}x${a.height} vs port ${p.width}x${p.height}` }
-  }
-  const ad = a.data; const pd = p.data
-  if (ad.length !== pd.length) {
-    return { status: 'FAIL', reason: `channel count mismatch ${ad.length} vs ${pd.length}` }
-  }
-  let maxDiff = 0; let unequal = 0
-  for (let i = 0; i < ad.length; i++) {
-    const d = Math.abs(ad[i] - pd[i])
-    if (d !== 0) { unequal++; if (d > maxDiff) maxDiff = d }
-  }
-  const exact = unequal === 0
-  return {
-    status: exact ? 'EXACT' : (maxDiff <= 2 ? 'TOLERANCE' : 'FAIL'),
-    exact, maxDiff, unequalChannels: unequal,
-    channels: ad.length
-  }
 }
 
 // Launch chromium with a fresh per-slice profile, connect over CDP, and hand
@@ -403,12 +381,12 @@ async function runSlice (sliceStart, limit, attempt, log) {
           }
           for (let i = 0; i < n; i++) {
             const a = aFrames[i]; const p = pFrames[i]
-            const cmp = compare(a, p)
-            perFrame.push({ case: c.id, group: label, key: a.key, t: a.t, status: cmp.status, maxDiff: cmp.maxDiff, unequalChannels: cmp.unequalChannels, channels: cmp.channels })
+            const cmp = compareFrames(a, p, captureSizes[label])
+            perFrame.push({ case: c.id, group: label, key: a?.key, t: a?.t, ...cmp })
             executedComparisons++
             if (cmp.status === 'EXACT') exactCount++
             else if (cmp.status === 'TOLERANCE') toleranceCount++
-            else { failCount++; failures.push({ case: c.id, group: label, key: a.key, t: a.t, ...cmp }) }
+            else { failCount++; failures.push({ case: c.id, group: label, key: a?.key, t: a?.t, ...cmp }) }
           }
         } else {
           const side = !aFrames ? 'authority' : 'port'
@@ -490,12 +468,12 @@ try {
       try { cached = JSON.parse(readFileSync(sliceFile, 'utf8')) } catch (_) {}
     }
     const sliceFirstCaseId = selectedCases[sliceStart] && selectedCases[sliceStart].id
-    if (cached && sliceCacheReusable(cached, fixtureSha256, limit, sliceFirstCaseId)) {
+    if (cached && sliceCacheReusable(cached, fixtureSha256, limit, sliceFirstCaseId, captureSizes)) {
       reports.push({ report: cached, chromeExit: 0 })
-      log(`slice ${sliceStart}: reusing cached slice report ${sliceFile} (fixture sha and slice limit match)`)
+      log(`slice ${sliceStart}: reusing verified cached slice report ${sliceFile}`)
       continue
     }
-    if (cached) log(`slice ${sliceStart}: cached slice report fixture sha mismatch, re-running`)
+    if (cached) log(`slice ${sliceStart}: cached slice report does not match the requested evidence, re-running`)
     // A chromium launch or page run can transiently fail (container pid cap,
     // GPU OOM), and heavy-shader compiles fail nondeterministically in
     // SwiftShader with an empty ANGLE info log even in a fresh chromium

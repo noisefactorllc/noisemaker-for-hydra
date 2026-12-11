@@ -25,7 +25,9 @@ renderer.stop()
 
 async function renderFrames (spec) {
   const { width, height } = spec.size
-  if (canvas.width !== width || canvas.height !== height) renderer.resize(width, height)
+  if (renderer.pipeline?.width !== width || renderer.pipeline?.height !== height) {
+    renderer.resize(width, height)
+  }
   await renderer.compile(spec.source)
   const frames = []
   for (const t of spec.times) {
@@ -37,8 +39,8 @@ async function renderFrames (spec) {
     const px = await pipeline.backend.readPixels(surface.read)
     frames.push({
       key: spec.key, t,
-      width: px.width ?? width, height: px.height ?? height,
-      data: Array.from(px.data ?? px)
+      width: px.width, height: px.height,
+      data: Array.from(px.data)
     })
   }
   return frames
