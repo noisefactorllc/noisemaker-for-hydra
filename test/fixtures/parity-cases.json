@@ -1,6 +1,6 @@
 {
  "generator": "scripts/generate-parity-cases.mjs",
- "upstreamCommit": "74aae7c5dd3a641a74131651a82104897d57e2dc",
+ "upstreamCommit": "50d8877f11a9870994274e0213eebb9b06729733",
  "generatedFrom": {
   "manifest": 203,
   "cases": 203,
@@ -31,14 +31,14 @@
   }
  },
  "authorities": {
-  "upstreamCommit": "74aae7c5dd3a641a74131651a82104897d57e2dc",
-  "engineBundle": "https://shaders.noisedeck.app/2.0.0-pre.22/noisemaker-shaders-core.esm.min.js",
-  "engineBundleSha256": "2cdae04b82a7201d2ec96acfdf4daabea544a346e5da5d6b797a2c287680dd77",
-  "manifest": "https://shaders.noisedeck.app/2.0.0-pre.22/effects/manifest.json",
+  "upstreamCommit": "50d8877f11a9870994274e0213eebb9b06729733",
+  "engineBundle": "https://shaders.noisedeck.app/2.0.0-pre.23/noisemaker-shaders-core.esm.min.js",
+  "engineBundleSha256": "3a222082570eb082837a4f64834b01885996060f7d7f2ce9efffaffa590fe342",
+  "manifest": "https://shaders.noisedeck.app/2.0.0-pre.23/effects/manifest.json",
   "manifestSha256": "62283e722b4d914b2b66701b737f728eea37555003403bce8d1c636237419f5e",
   "rollingCore": "https://shaders.noisedeck.app/1/noisemaker-shaders-core.esm.min.js",
   "companion": "/_engine/hydra-synth.js",
-  "companionSha256": "02da02e3f1152ee13308c78926b5878114464daa8715e5395582f5866364d7e4"
+  "companionSha256": "4d2128a73bcdb8ba93573e75a1ad9a7b8052a94efda4c8c232ca0233f73f9e50"
  },
  "cases": [
   {

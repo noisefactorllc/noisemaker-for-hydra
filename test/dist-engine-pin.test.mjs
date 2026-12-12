@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
-const SHA256 = '02da02e3f1152ee13308c78926b5878114464daa8715e5395582f5866364d7e4'
+const SHA256 = '4d2128a73bcdb8ba93573e75a1ad9a7b8052a94efda4c8c232ca0233f73f9e50'
 
 test('shipped engine matches the vendored companion', async () => {
   const { createHash } = await import('node:crypto')
@@ -16,13 +16,13 @@ test('shipped engine matches the vendored companion', async () => {
 
 test('shipped engine and app chunk load the pinned boundary release', () => {
   const shipped = read('dist/_engine/hydra-synth.js')
-  assert.match(shipped, /shaders\.noisedeck\.app\/2\.0\.0-pre\.22/)
+  assert.match(shipped, /shaders\.noisedeck\.app\/2\.0\.0-pre\.23/)
   const chunks = readdirSync(new URL('../dist/assets', import.meta.url))
     .filter(name => name.startsWith('index-') && name.endsWith('.js'))
   assert.ok(chunks.length > 0)
   for (const name of chunks) {
     const source = read(`dist/assets/${name}`)
-    assert.match(source, /shaders\.noisedeck\.app\/2\.0\.0-pre\.22/)
+    assert.match(source, /shaders\.noisedeck\.app\/2\.0\.0-pre\.23/)
     assert.doesNotMatch(source, /shaders\.noisedeck\.app\/1(?![.\d])/)
   }
 })

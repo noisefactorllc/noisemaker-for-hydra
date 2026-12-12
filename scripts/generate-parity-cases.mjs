@@ -6,8 +6,8 @@
  * Usage: node scripts/generate-parity-cases.mjs /path/to/noisemaker-checkout
  *
  * The upstream checkout must be at commit
- * 74aae7c5dd3a641a74131651a82104897d57e2dc (published authority 2.0.0-pre.22,
- * release tag v2.0.0-pre.22). Writes test/fixtures/parity-cases.json.
+ * 50d8877f11a9870994274e0213eebb9b06729733 (published authority 2.0.0-pre.23,
+ * release tag v2.0.0-pre.23). Writes test/fixtures/parity-cases.json.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -37,18 +37,18 @@ export async function loadEffectDefinition (checkout, id) {
   return assertSupportedPortableDefinition(def, id)
 }
 
-const UPSTREAM_COMMIT = '74aae7c5dd3a641a74131651a82104897d57e2dc'
+const UPSTREAM_COMMIT = '50d8877f11a9870994274e0213eebb9b06729733'
 const AUTHORITIES = {
   upstreamCommit: UPSTREAM_COMMIT,
-  engineBundle: 'https://shaders.noisedeck.app/2.0.0-pre.22/noisemaker-shaders-core.esm.min.js',
+  engineBundle: 'https://shaders.noisedeck.app/2.0.0-pre.23/noisemaker-shaders-core.esm.min.js',
   // Pinned published identities (sha256 recorded when the matrix was re-minted
-  // at upstream 74aae7c5; the gate verifies these before executing any case).
-  engineBundleSha256: '2cdae04b82a7201d2ec96acfdf4daabea544a346e5da5d6b797a2c287680dd77',
-  manifest: 'https://shaders.noisedeck.app/2.0.0-pre.22/effects/manifest.json',
+  // at upstream 50d8877f; the gate verifies these before executing any case).
+  engineBundleSha256: '3a222082570eb082837a4f64834b01885996060f7d7f2ce9efffaffa590fe342',
+  manifest: 'https://shaders.noisedeck.app/2.0.0-pre.23/effects/manifest.json',
   manifestSha256: '62283e722b4d914b2b66701b737f728eea37555003403bce8d1c636237419f5e',
   rollingCore: 'https://shaders.noisedeck.app/1/noisemaker-shaders-core.esm.min.js',
   companion: '/_engine/hydra-synth.js',
-  companionSha256: '02da02e3f1152ee13308c78926b5878114464daa8715e5395582f5866364d7e4'
+  companionSha256: '4d2128a73bcdb8ba93573e75a1ad9a7b8052a94efda4c8c232ca0233f73f9e50'
 }
 
 // Deterministic varied value for a global. Choice-valued globals pick the
