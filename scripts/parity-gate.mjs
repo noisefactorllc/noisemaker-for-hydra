@@ -36,13 +36,13 @@
  * (space-separated).
  */
 import { spawn } from 'node:child_process'
-import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
-import { resolve, join, sep } from 'node:path'
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { resolve, join, sep, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { createHash } from 'node:crypto'
 
-import { sliceCacheReusable } from './parity-gate-cache.mjs'
+import { sliceCacheReusable, portSourceDigest } from './parity-gate-cache.mjs'
 import { selectCases } from './parity-summary'
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -135,6 +135,30 @@ function log (msg) { process.stderr.write(`[parity-gate] ${msg}\n`) }
 // Module-scoped so runSlice (defined before the main try) can see them.
 let identity = null
 let identityOk = false
+let provenance = null
+
+// The port-side tree this run renders, as a digest of every source module,
+// shipped asset and gate page plus the observed authority identities. Evidence
+// cached from another tree is not evidence for this one: without the digest a
+// slice report cached before a port change kept passing for the new source
+// without rendering it.
+function portProvenance () {
+  const files = []
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) walk(join(dir, entry.name))
+      else if (entry.isFile()) files.push(join(dir, entry.name))
+    }
+  }
+  for (const dir of ['src', 'public', join('test', 'parity-gate')]) walk(join(ROOT, dir))
+  return {
+    portSourceSha256: portSourceDigest(
+      files.map(path => [relative(ROOT, path).split(sep).join('/'), readFileSync(path)]),
+      [identity.engineBundle?.sha256, identity.manifest?.sha256, identity.companion?.sha256]
+        .map(value => value || 'unresolved')
+    )
+  }
+}
 
 async function sha256OfUrl (url) {
   const res = await fetch(url)
@@ -437,6 +461,7 @@ async function runSlice (sliceStart, limit, attempt, log) {
     return {
       gate: 'gap-001-rendered-parity',
       identityOk,
+      provenance,
       slice: { start: sliceStart, limit },
       pinned,
       identity,
@@ -477,6 +502,8 @@ try {
   identity = checked.identity
   identityOk = checked.identityOk
   log(`identity: bundle=${identity.engineBundle.matchesPinned} manifest=${identity.manifest.matchesPinned} companion=${identity.companion.matchesPinned} rollingMatchesImmutable=${identity.rollingMatchesImmutable}`)
+  provenance = portProvenance()
+  log(`provenance: port source ${provenance.portSourceSha256.slice(0, 12)}`)
 
   const reports = []
   mkdirSync(OUTDIR, { recursive: true })
@@ -490,12 +517,12 @@ try {
       try { cached = JSON.parse(readFileSync(sliceFile, 'utf8')) } catch (_) {}
     }
     const sliceFirstCaseId = selectedCases[sliceStart] && selectedCases[sliceStart].id
-    if (cached && sliceCacheReusable(cached, fixtureSha256, limit, sliceFirstCaseId)) {
+    if (cached && sliceCacheReusable(cached, fixtureSha256, limit, sliceFirstCaseId, provenance?.portSourceSha256)) {
       reports.push({ report: cached, chromeExit: 0 })
-      log(`slice ${sliceStart}: reusing cached slice report ${sliceFile} (fixture sha and slice limit match)`)
+      log(`slice ${sliceStart}: reusing cached slice report ${sliceFile} (fixture sha, slice limit and port source match)`)
       continue
     }
-    if (cached) log(`slice ${sliceStart}: cached slice report fixture sha mismatch, re-running`)
+    if (cached) log(`slice ${sliceStart}: cached slice report is not evidence for this run, re-running`)
     // A chromium launch or page run can transiently fail (container pid cap,
     // GPU OOM), and heavy-shader compiles fail nondeterministically in
     // SwiftShader with an empty ANGLE info log even in a fresh chromium
@@ -585,6 +612,7 @@ try {
       rollingOk,
       pinned: first.pinned,
       identity: first.identity,
+      provenance: first.provenance,
       env: first.env,
       fixture: first.fixture,
       batch: { size: BATCH, slices: reports.length },
