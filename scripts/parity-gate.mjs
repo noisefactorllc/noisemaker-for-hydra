@@ -141,10 +141,7 @@ let provenance = null
 // shipped asset and gate page plus the observed authority identities. Evidence
 // cached from another tree is not evidence for this one: without the digest a
 // slice report cached before a port change kept passing for the new source
-// without rendering it. The gate's own scripts join the digest because they
-// decide what a slice records and when a cache entry is reusable, so a change
-// to the driver or the cache validator invalidates evidence it can no longer
-// interpret.
+// without rendering it.
 function portProvenance () {
   const files = []
   const walk = (dir) => {
