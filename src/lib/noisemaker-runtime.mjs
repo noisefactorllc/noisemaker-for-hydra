@@ -1,11 +1,33 @@
 import { patchMediaTile } from './noisemaker-media-tile.mjs'
 import { patchParticleInputs } from './noisemaker-particle-inputs.mjs'
-import { patchContextLossGuards } from './noisemaker-context-loss.mjs'
+import { patchContextLossGuards, patchLossFrameGate } from './noisemaker-context-loss.mjs'
 import { patchDeviceLossWatch } from './noisemaker-device-loss.mjs'
 import { patchGraphSwapCleanup } from './noisemaker-graph-swap-cleanup.mjs'
 import { patchFailedCompileRestore } from './noisemaker-failed-compile-restore.mjs'
 
 export const DEFAULT_NOISEMAKER_CDN = 'https://shaders.noisedeck.app/1'
+
+// The engine arrives as a module fetched from the CDN. A cold cache or a slow
+// network can reject that fetch once, and the editor then reports a failed
+// start before any sketch runs. One retry covers that case; a real load
+// failure still surfaces after the last attempt.
+const ENGINE_LOAD_ATTEMPTS = 2
+const ENGINE_LOAD_RETRY_MS = 250
+
+async function loadEngine (extension, cdn) {
+  let lastError = null
+  for (let attempt = 1; attempt <= ENGINE_LOAD_ATTEMPTS; attempt++) {
+    try {
+      return await extension.loadHydraEffects({ cdn })
+    } catch (err) {
+      lastError = err
+      if (attempt < ENGINE_LOAD_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, ENGINE_LOAD_RETRY_MS))
+      }
+    }
+  }
+  throw lastError
+}
 
 export async function createNoisemakerRuntime({
   canvas,
@@ -18,7 +40,7 @@ export async function createNoisemakerRuntime({
     throw new Error('HydraEffects.loadHydraEffects() is required')
   }
 
-  const engine = await extension.loadHydraEffects({ cdn })
+  const engine = await loadEngine(extension, cdn)
   if (!engine || typeof engine.CanvasRenderer !== 'function') {
     throw new Error('Noisemaker engine does not export CanvasRenderer')
   }
@@ -59,6 +81,16 @@ export async function createNoisemakerRuntime({
     patchContextLossGuards(renderer)
   } catch (err) {
     console.warn(`[noisemaker-runtime] context loss guard patch failed: ${err && err.message}`)
+  }
+
+  // Keep the frame gate the guards read engine-neutral: a browser that
+  // delivers webglcontextlost after the loop has drawn on the dead context
+  // counts frames that never reached the screen, and the gate would read an
+  // early loss as a post-second-frame loss. Applies to every bundle.
+  try {
+    patchLossFrameGate(renderer)
+  } catch (err) {
+    console.warn(`[noisemaker-runtime] loss frame gate patch failed: ${err && err.message}`)
   }
 
   // Carry upstream 7153bec43607's WebGPU device-loss watch through the

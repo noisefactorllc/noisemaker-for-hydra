@@ -33,10 +33,26 @@
  * The patch is forward-safe: on an engine bundle that already carries the
  * guards, the constructor initializes _isDisposed and the patch leaves every
  * method as published. The pinned 1.0.320 bundle predates the guards.
+ *
+ * One more wrapper, applied to every bundle, keeps the frame gate
+ * engine-neutral. The engine counts a frame every time a draw returns, and
+ * two kinds of draw return without putting a frame on the live canvas: a draw
+ * on a context the backend already reports lost, and a draw from a pipeline
+ * the renderer replaced but has not rebuilt yet. Chromium delivers
+ * webglcontextlost before the next frame, so the gate reads the pre-loss
+ * count. WebKit delivers it about 240 ms later, after the loop has counted
+ * draws that never reached the screen, so an early loss read as a
+ * post-second-frame loss and the recovery rebuilt a program the gate exists
+ * to suppress. While either condition holds, the loop still takes the
+ * engine's draw path and keeps its schedule, and only the frame counter is
+ * held at its previous value.
  */
 
 // Upstream CanvasRenderer's CONTEXT_RESTORE_WAIT_MS constant (canvas.js).
 const CONTEXT_RESTORE_WAIT_MS = 3000
+
+// Renderers whose loop already carries the frame gate.
+const gatedRenderers = new WeakSet()
 
 /**
  * Applies the upstream 67d6e44c disposed-renderer guards to a renderer.
@@ -72,6 +88,61 @@ export function patchContextLossGuards (renderer) {
   wrapScheduleContextRecovery(renderer)
 
   return true
+}
+
+/**
+ * Stops the loop from counting frames it draws on a context the backend
+ * already reports lost. The loop keeps its clock and its next animation
+ * frame, so a restore or a stop still ends it the way the engine expects.
+ *
+ * The patch applies to every bundle, including one that carries the
+ * context-loss guards natively, because the frame gate the guards read is
+ * the part that depends on when the browser delivers the loss event.
+ *
+ * @param {object} renderer - engine CanvasRenderer instance.
+ * @returns {boolean} whether the guard was installed.
+ */
+export function patchLossFrameGate (renderer) {
+  if (!renderer || gatedRenderers.has(renderer) ||
+      typeof renderer._renderLoop !== 'function' ||
+      typeof renderer._boundRenderLoop !== 'function') return false
+  const originalLoop = renderer._renderLoop
+  renderer._renderLoop = function (frameTime) {
+    const holdsFrame = this._isRunning && !this._isContextLost &&
+      (contextReportsLoss(this) || pipelineIsStale(this))
+    if (!holdsFrame) return originalLoop.call(this, frameTime)
+    const counted = this._frameCount
+    const result = originalLoop.call(this, frameTime)
+    this._frameCount = counted
+    return result
+  }
+  renderer._boundRenderLoop = renderer._renderLoop.bind(renderer)
+  gatedRenderers.add(renderer)
+  return true
+}
+
+/**
+ * Whether the current pipeline draws on a canvas the renderer already
+ * replaced. Its frames go to a detached canvas and say nothing about the
+ * program on the live one.
+ * @private
+ */
+function pipelineIsStale (renderer) {
+  const pipelineCanvas = renderer._pipeline?.backend?.canvas
+  return Boolean(pipelineCanvas && renderer._canvas && pipelineCanvas !== renderer._canvas)
+}
+
+/**
+ * Whether the pipeline's WebGL2 backend reports its context lost. A WebGPU
+ * backend has no gl context and reports nothing.
+ * @private
+ */
+function contextReportsLoss (renderer) {
+  try {
+    return renderer._pipeline?.backend?.gl?.isContextLost?.() === true
+  } catch (_) {
+    return false
+  }
 }
 
 /**

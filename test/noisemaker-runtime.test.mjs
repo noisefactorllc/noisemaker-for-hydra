@@ -203,6 +203,49 @@ test('createNoisemakerRuntime disposes renderer when loadEffects fails', async (
   assert.deepEqual(calls, ['loadManifest', 'stop', 'dispose'])
 })
 
+test('createNoisemakerRuntime retries the engine load once after a rejected fetch', async () => {
+  let attempts = 0
+  class CanvasRenderer {
+    constructor() { this.manifest = {} }
+    async loadManifest() {}
+    async loadEffects() {}
+    start() {}
+    stop() {}
+    async dispose() {}
+  }
+  const extension = {
+    async loadHydraEffects() {
+      attempts += 1
+      if (attempts === 1) throw new Error('module fetch failed')
+      return { CanvasRenderer }
+    }
+  }
+
+  const renderer = await runtimeModule.createNoisemakerRuntime({
+    canvas: { width: 64, height: 64 },
+    extension
+  })
+
+  assert.equal(attempts, 2, 'the second attempt supplied the engine')
+  assert.equal(renderer.hydraEngine.CanvasRenderer, CanvasRenderer)
+})
+
+test('createNoisemakerRuntime reports the engine error after the last attempt', async () => {
+  let attempts = 0
+  const extension = {
+    async loadHydraEffects() {
+      attempts += 1
+      throw new Error('module fetch failed')
+    }
+  }
+
+  await assert.rejects(
+    runtimeModule.createNoisemakerRuntime({ canvas: { width: 64, height: 64 }, extension }),
+    /module fetch failed/
+  )
+  assert.equal(attempts, 2, 'the retry budget is bounded')
+})
+
 test('createNoisemakerRuntime disposes renderer when start fails without masking primary error', async () => {
   const calls = []
   class CanvasRenderer {
